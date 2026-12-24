@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
-import { Alert, Platform, Share, View } from 'react-native';
-import { Btn, Chips, Field, Input, Pick, Row, Sheet, T } from './ui';
+import { Alert, Linking, Platform, Share, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Btn, Check, Chips, Field, Input, Pick, Row, Sheet, T, useC } from './ui';
+import { AIS, askRead, readAnswer, showPlan } from './ai';
+import { allow } from './notify';
 import { FACES, Face } from './faces';
 import { useStore } from './store';
 import { DO, ST, WHAT, askOf, askText, dutyOf, kidName, personName, uid } from './model';
-import { W, add, clock, jp } from './dates';
+import { W, add, at, clock, jp } from './dates';
 
 export const send = async (message) => {
   try {
@@ -119,11 +122,16 @@ export function EventForm({ id, date, onClose }) {
   const e = s.events.find((x) => x.id === id);
   const [v, setV] = useState(e || { name: '', date: date || day, time: '', kid: 'all', bring: '' });
   const [err, setErr] = useState('');
+  const [bell, setBell] = useState({ on: s.note.on && s.note.eveOn, eve: s.note.eve });
+  const [no, setNo] = useState(false);
   const up = (x) => { setErr(''); setV({ ...v, ...x }); };
-  const save = () => {
+  const save = async () => {
     if (!v.name.trim()) return setErr('予定の名前を入れてください');
     if (!/^\d{4}-\d\d-\d\d$/.test(v.date)) return setErr('日付を選んでください');
+    if (bell.on && !s.note.on && !(await allow().catch(() => false))) return setNo(true);
     set((d) => {
+      if (bell.on) Object.assign(d.note, { on: true, eveOn: true, eve: bell.eve });
+      else if (d.note.on) d.note.eveOn = false;
       const x = { ...v, name: v.name.trim(), bring: v.bring.trim() };
       if (e) d.events = d.events.map((y) => (y.id === id ? x : y));
       else d.events.push({ ...x, id: uid(), ready: false });
@@ -139,7 +147,12 @@ export function EventForm({ id, date, onClose }) {
         {v.time ? <Pick mode="time" value={v.time} onChange={(x) => up({ time: x })} label="時間" /> : null}
       </Field>
       <Field label="だれの？"><Chips value={v.kid} onChange={(kid) => up({ kid })} items={kidItems(s, true)} /></Field>
-      <Field label="持ち物" note="前の日の夜のお知らせにも出ます。"><Input value={v.bring} onChangeText={(bring) => up({ bring })} placeholder="白いタイツ、水とう" maxLength={80} accessibilityLabel="持ち物" /></Field>
+      <Field label="持ち物" note="お知らせにも出ます。"><Input value={v.bring} onChangeText={(bring) => up({ bring })} placeholder="白いタイツ、水とう" maxLength={80} accessibilityLabel="持ち物" /></Field>
+      <Field label="前の日の夜に知らせる" note={bell.on && at(add(v.date, -1), bell.eve) <= new Date() ? '前の日の ' + clock(bell.eve) + ' はもうすぎているので、この予定のお知らせは届きません。' : bell.on ? jp(add(v.date, -1)) + 'の ' + clock(bell.eve) + ' に届きます。この時間は、ほかの予定とも共通です。' : 'お知らせは出しません。ほかの予定とも共通です。'} error={no ? '通知が許可されていません。端末の設定で、このアプリの通知を許可してください。' : ''}>
+        <Chips value={bell.on ? 1 : 0} onChange={(x) => { setNo(false); setBell({ ...bell, on: !!x }); }} items={[[1, '知らせる'], [0, '知らせない']]} />
+        {bell.on ? <Pick mode="time" value={bell.eve} onChange={(eve) => setBell({ ...bell, eve })} label="知らせる時間" /> : null}
+        {no ? <Row><Btn small title="設定をひらく" onPress={() => Linking.openSettings()} /></Row> : null}
+      </Field>
     </Sheet>
   );
 }
@@ -218,6 +231,84 @@ export function DutyForm({ date, what, onClose }) {
           <Row><Btn small title="もういちど知らせる" onPress={() => send(askText(s, date, what, true))} /></Row>
         </Field>
       ) : null}
+    </Sheet>
+  );
+}
+/* 好きなAIにおたよりを読んでもらい、答えを貼りつけて予定に入れる */
+export function AiForm({ onClose }) {
+  const { s, set, day } = useStore();
+  const c = useC();
+  const [text, setText] = useState('');
+  const [got, setGot] = useState(null);
+  const [off, setOff] = useState([]);
+  const [kid, setKid] = useState('all');
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const go = async (name, url, t) => {
+    try {
+      await Clipboard.setStringAsync(t);
+      setMsg('頼み方をコピーしました。' + name + 'に貼りつけてください。');
+      await Linking.openURL(url);
+    } catch {
+      setMsg(name + 'をひらけませんでした。頼み方はコピーしてあるので、自分でひらいて貼りつけてください。');
+    }
+  };
+  const read = (t) => {
+    const r = readAnswer(t, day);
+    if (!r.events.length && !r.bag.length) return setErr('予定が見つかりませんでした。AIの答えを、最初から最後までコピーして貼りつけてください。');
+    setErr('');
+    setOff(r.events.filter((e) => s.events.some((x) => x.date === e.date && x.name === e.name)).map((e) => e.date + e.name));
+    setGot(r);
+  };
+  const paste = async () => {
+    const t = await Clipboard.getStringAsync().catch(() => '');
+    if (!t) return setErr('コピーした文が見つかりませんでした。下の欄に貼りつけてください。');
+    setText(t);
+    read(t);
+  };
+  const flip = (k) => setOff(off.includes(k) ? off.filter((x) => x !== k) : [...off, k]);
+  if (got) {
+    const n = got.events.filter((e) => !off.includes(e.date + e.name)).length + got.bag.filter((b) => !off.includes('毎週' + b.name)).length;
+    const save = () => {
+      if (!n) return onClose();
+      set((d) => {
+        got.events.forEach((e, i) => { if (!off.includes(e.date + e.name)) d.events.push({ ...e, id: uid() + i, kid, ready: false }); });
+        got.bag.forEach((b, i) => { if (!off.includes('毎週' + b.name)) (kid === 'all' ? s.kids.map((k) => k.id) : [kid]).forEach((k, j) => d.bag.push({ ...b, id: uid() + 'b' + i + j, kid: k, done: [] })); });
+      }, n + '件を入れました', true);
+      onClose();
+    };
+    return (
+      <Sheet open title="たしかめる" onClose={onClose} onSave={save} saveText={n + '件を入れる'}>
+        <T>AIは読みまちがえることがあります。日付と時間を、おたよりと見くらべてください。</T>
+        <Field label="だれの？"><Chips value={kid} onChange={setKid} items={kidItems(s, true)} /></Field>
+        <View>
+          {got.events.map((e) => <Check key={e.date + e.name} on={!off.includes(e.date + e.name)} plain title={jp(e.date) + (e.time ? '　' + clock(e.time) : '') + '\n' + e.name} sub={(e.bring ? '持ち物：' + e.bring : '') + (s.events.some((x) => x.date === e.date && x.name === e.name) ? '（もう入っています）' : '')} onPress={() => flip(e.date + e.name)} />)}
+          {got.bag.map((b) => <Check key={'毎週' + b.name} on={!off.includes('毎週' + b.name)} plain title={'毎週 ' + b.days.map((i) => W[i]).join('・') + '\n' + b.name} sub="毎週の持ち物" onPress={() => flip('毎週' + b.name)} />)}
+        </View>
+        <Row><Btn title="貼りなおす" onPress={() => { setGot(null); setText(''); }} /></Row>
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet open title="AIにたのむ" onClose={onClose}>
+      <View style={{ gap: 10 }}>
+        <T k="h2">おたよりから予定を入れる</T>
+        <T>1. AIを選ぶと、頼み方をコピーしてひらきます。貼りつけて、おたよりの写真をつけて送ってください。</T>
+        <Row>{AIS.map(([name, url]) => <Btn key={name} title={name} label={name + 'をひらく'} onPress={() => go(name, url, askRead(day))} />)}</Row>
+        {msg ? <T style={{ fontWeight: '700', backgroundColor: c.soft, padding: 12, borderRadius: 14, overflow: 'hidden' }} accessibilityLiveRegion="polite">{msg}</T> : null}
+        <T style={{ marginTop: 8 }}>2. 返ってきた答えを全部コピーして、ここにもどります。</T>
+        <Row><Btn kind="main" title="答えを貼りつける" onPress={paste} /></Row>
+        <Field label="うまく貼れないとき" error={err}>
+          <Input multiline value={text} onChangeText={(t) => { setErr(''); setText(t); }} placeholder="ここに貼りつけ" maxLength={20000} accessibilityLabel="AIの答え" />
+        </Field>
+        {text ? <Row><Btn title="この文から読みとる" onPress={() => read(text)} /></Row> : null}
+      </View>
+      <View style={{ gap: 10 }}>
+        <T k="h2">予定を見せて相談する</T>
+        <T>これから1か月の予定をコピーして、AIをひらきます。お子さんの名前は「子ども1」のように置きかえます。</T>
+        <Row>{AIS.map(([name, url]) => <Btn key={name} small title={name} label={name + 'に予定を相談する'} onPress={() => go(name, url, showPlan(s, day))} />)}</Row>
+      </View>
+      <T k="sub">写真や文章は、選んだAIの会社に送られます。名前や住所が写っているときは、隠してから送ってください。このアプリから勝手に送ることはありません。</T>
     </Sheet>
   );
 }

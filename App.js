@@ -8,10 +8,10 @@ import { Face, Icon } from './src/faces';
 import { Today } from './src/Today';
 import { Plan } from './src/Plan';
 import { BellForm, Settings } from './src/Settings';
-import { BagForm, DutyForm, EventForm, Family, RotaForm, TurnForm } from './src/forms';
+import { AiForm, BagForm, DutyForm, EventForm, Family, RotaForm, TurnForm } from './src/forms';
 
 const TABS = [['today', 'きょう', Today], ['plan', 'よてい', Plan], ['set', 'せってい', Settings]];
-const FORMS = { family: Family, turn: TurnForm, bag: BagForm, event: EventForm, rota: RotaForm, duty: DutyForm, bell: BellForm };
+const FORMS = { ai: AiForm, family: Family, turn: TurnForm, bag: BagForm, event: EventForm, rota: RotaForm, duty: DutyForm, bell: BellForm };
 
 export default function App() {
   return <SafeAreaProvider><Store><Main /></Store></SafeAreaProvider>;

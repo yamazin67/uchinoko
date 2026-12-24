@@ -48,13 +48,13 @@ export function Btn({ title, onPress, kind, on, small, label, style, disabled })
   );
 }
 
-export function Check({ on, title, sub, onPress }) {
+export function Check({ on, title, sub, onPress, plain }) {
   const c = useC();
   return (
     <Pressable onPress={onPress} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={title} style={({ pressed }) => [S.check, { borderBottomColor: c.line, opacity: pressed ? 0.7 : 1 }]}>
       <View style={[S.box, { borderColor: on ? c.red : c.sub, backgroundColor: on ? c.red : c.field }]}>{on ? <Icon name="check" size={20} color={c.dark ? '#2b2205' : '#fff'} width={3.2} /> : null}</View>
       <View style={{ flex: 1 }}>
-        <T style={on && { textDecorationLine: 'line-through', color: c.sub }}>{title}</T>
+        <T style={plain ? { fontWeight: '700' } : on && { textDecorationLine: 'line-through', color: c.sub }}>{title}</T>
         {sub ? <T k="sub">{sub}</T> : null}
       </View>
     </Pressable>

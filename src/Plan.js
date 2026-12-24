@@ -76,7 +76,7 @@ export function Plan({ open, wide, top }) {
       <View style={{ backgroundColor: c.sun, paddingTop: top + 14, paddingBottom: 22, paddingHorizontal: 18 }}>
         <Row style={[{ justifyContent: 'space-between' }, wide && { width: '100%', maxWidth: 1080, alignSelf: 'center' }]}>
           <T k="h1" accessibilityRole="header">よてい</T>
-          <Btn kind="main" title="予定を入れる" onPress={() => open({ k: 'event', date: past ? day : pick })} />
+          <Row style={{ gap: 8 }}><Btn title="AIにたのむ" onPress={() => open({ k: 'ai' })} style={{ backgroundColor: c.card }} /><Btn kind="main" title="予定を入れる" onPress={() => open({ k: 'event', date: past ? day : pick })} /></Row>
         </Row>
       </View>
       {wide ? <View style={S.cols}><View style={S.col}>{cal}</View><View style={S.col}>{one}{list}</View></View> : <View>{cal}{one}{list}</View>}
