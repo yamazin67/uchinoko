@@ -1,9 +1,8 @@
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { Icon } from './faces';
-import { at, hm, iso } from './dates';
+import { W, add, clock, dow, hol, jp, today } from './dates';
 
 const LIGHT = { dark: false, sun: '#ffd22e', bg: '#ffffff', ink: '#2b2205', sub: '#6a5d33', card: '#ffffff', soft: '#fff4c7', line: '#eadfb6', red: '#d5321d', btn: '#2b2205', btnInk: '#ffffff', field: '#ffffff' };
 const DARK = { dark: true, sun: '#5a4300', bg: '#1c1709', ink: '#fff4cf', sub: '#cdbd8a', card: '#43381a', soft: '#2d250f', line: '#4a3f1e', red: '#ff8a73', btn: '#ffd22e', btnInk: '#2b2205', field: '#1c1709' };
@@ -96,15 +95,65 @@ function Chip({ on, label, icon, onPress }) {
   );
 }
 
-// 日付や時刻は、iPhoneにもともとある選び方を使う
+// 日付や時刻を選ぶ。押すと下にひらき、数字を押すだけで決まる
 export function Pick({ mode, value, onChange, label }) {
   const c = useC();
-  if (Platform.OS === 'web')
-    return React.createElement('input', { type: mode, value, 'aria-label': label, onChange: (e) => e.target.value && onChange(e.target.value), style: { minHeight: 46, boxSizing: 'border-box', border: '2px solid ' + c.line, borderRadius: 16, padding: '8px 14px', font: 'inherit', fontSize: 17, color: c.ink, background: c.field, colorScheme: c.dark ? 'dark' : 'light' } });
-  const d = mode === 'date' ? at(value, '12:00') : at('2026-01-01', value);
+  const [open, setOpen] = useState(false);
+  const text = mode === 'date' ? (value.slice(0, 4) === today().slice(0, 4) ? '' : value.slice(0, 4) + '年') + jp(value) : clock(value);
   return (
-    <View style={{ alignItems: 'flex-start' }}>
-      <DateTimePicker mode={mode} value={d} display="compact" locale="ja-JP" minuteInterval={5} themeVariant={c.dark ? 'dark' : 'light'} accentColor={c.dark ? '#ffd22e' : '#b3261e'} accessibilityLabel={label} onValueChange={(_, x) => x && onChange(mode === 'date' ? iso(x) : hm(x))} />
+    <View style={{ gap: 10 }}>
+      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityLabel={label + ' ' + text} accessibilityState={{ expanded: open }} style={({ pressed }) => [S.input, S.pick, { borderColor: open ? c.ink : c.line, backgroundColor: c.field, opacity: pressed ? 0.7 : 1 }]}>
+        <Text maxFontSizeMultiplier={MAX} style={{ fontSize: 20, fontWeight: '800', color: c.ink }}>{text}</Text>
+        <Text maxFontSizeMultiplier={MAX} style={{ fontSize: 14, fontWeight: '700', color: c.sub }}>{open ? 'とじる' : 'かえる'}</Text>
+      </Pressable>
+      {open ? (mode === 'date' ? <Days value={value} onPick={(x) => { onChange(x); setOpen(false); }} /> : <Clock value={value} onChange={onChange} onDone={() => setOpen(false)} />) : null}
+    </View>
+  );
+}
+function Cell({ on, text, label, red, line, onPress }) {
+  const c = useC();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} style={({ pressed }) => [S.cell, { backgroundColor: on ? c.btn : c.soft, opacity: pressed ? 0.6 : 1 }]}>
+      <Text maxFontSizeMultiplier={1.2} style={{ fontSize: 17, fontWeight: '700', color: on ? c.btnInk : red ? c.red : c.ink, textDecorationLine: line ? 'underline' : 'none' }}>{text}</Text>
+    </Pressable>
+  );
+}
+const rows = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
+function Clock({ value, onChange, onDone }) {
+  const h = value.slice(0, 2);
+  const m = value.slice(3, 5);
+  const two = (n) => String(n).padStart(2, '0');
+  return (
+    <View style={{ gap: 6 }}>
+      <T k="sub">何時</T>
+      {rows(Array.from({ length: 24 }, (_, i) => two(i)), 6).map((r) => (
+        <View key={r[0]} style={S.cells}>{r.map((x) => <Cell key={x} on={x === h} text={String(+x)} label={+x + '時'} onPress={() => onChange(x + ':' + m)} />)}</View>
+      ))}
+      <T k="sub" style={{ marginTop: 6 }}>何分（押すと決まります）</T>
+      {rows(Array.from({ length: 12 }, (_, i) => two(i * 5)), 6).map((r) => (
+        <View key={r[0]} style={S.cells}>{r.map((x) => <Cell key={x} on={x === m} text={x} label={+x + '分'} onPress={() => { onChange(h + ':' + x); onDone(); }} />)}</View>
+      ))}
+    </View>
+  );
+}
+function Days({ value, onPick }) {
+  const [ym, setYm] = useState(value.slice(0, 7));
+  const go = (n) => { const d = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1)); setYm(d.toISOString().slice(0, 7)); };
+  const first = ym + '-01';
+  const len = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+  const l = [...Array(dow(first)).fill(''), ...Array.from({ length: len }, (_, i) => add(first, i))];
+  while (l.length % 7) l.push('');
+  return (
+    <View style={{ gap: 5 }}>
+      <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+        <Btn small title="まえ" label="まえの月" onPress={() => go(-1)} />
+        <T k="h3">{+ym.slice(0, 4)}年{+ym.slice(5, 7)}月</T>
+        <Btn small title="つぎ" label="つぎの月" onPress={() => go(1)} />
+      </Row>
+      <View style={S.cells}>{W.map((x) => <T key={x} k="sub" style={{ flex: 1, textAlign: 'center', fontWeight: '700' }}>{x}</T>)}</View>
+      {rows(l, 7).map((r, i) => (
+        <View key={i} style={S.cells}>{r.map((d, j) => (d ? <Cell key={d} on={d === value} red={j === 0 || !!hol(d)} line={d === today()} text={String(+d.slice(8))} label={jp(d)} onPress={() => onPick(d)} /> : <View key={j} style={{ flex: 1 }} />))}</View>
+      ))}
     </View>
   );
 }
@@ -146,5 +195,8 @@ export const S = StyleSheet.create({
   check: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   box: { width: 26, height: 26, borderRadius: 7, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   input: { minHeight: 50, borderWidth: 2, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, fontSize: 17 },
+  pick: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  cells: { flexDirection: 'row', gap: 5 },
+  cell: { flex: 1, minHeight: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
 });
