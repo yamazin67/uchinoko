@@ -10,6 +10,9 @@ export const EMPTY = {
   duty: {}, // その日だけの変更 {'2026-12-24': {send, pick}}
   asks: {}, // お願い {'2026-12-24-pick': {to, time, kids, memo, st}}
   events: [], // {id, name, date, time, kid, bring, ready}
+  area: null, // 住んでいる地域 {code, name, pref, …}。緯度と経度は持たない
+  follow: false, // 出かけた先の天気に合わせる
+  ages: [], // イベントをさがす年れい
   note: { on: false, eve: '20:00', eveOn: true, morn: '07:00', mornOn: true, before: true },
 };
 
@@ -132,6 +135,9 @@ export function tidy(x) {
   s.rota = { send: { ...(o.rota?.send || {}) }, pick: { ...(o.rota?.pick || {}) } };
   s.duty = { ...(o.duty || {}) };
   s.asks = { ...(o.asks || {}) };
+  s.area = o.area?.code && o.area.name && o.area.c10 && o.area.office && Array.isArray(o.area.spots) && Array.isArray(o.area.weeks) ? o.area : null;
+  s.ages = Array.isArray(o.ages) ? o.ages : [];
+  s.follow = !!o.follow;
   s.note = { ...EMPTY.note, ...(o.note || {}) };
   return s;
 }

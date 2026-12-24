@@ -18,9 +18,26 @@ export function Face({ kid, size }) {
 const LINE = {
   today: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M19 5l-1.4 1.4M6.4 17.6L5 19"/>',
   plan: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 2v5M16 2v5"/>',
+  out: '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   set: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.3"/><circle cx="8" cy="17" r="2.3"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
 };
 export function Icon({ name, size = 24, color, width = 2 }) {
   return <SvgXml width={size} height={size} accessible={false} xml={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${LINE[name]}</svg>`} />;
+}
+
+// 天気の絵。ふたつあるときは、右下に小さく重ねる
+const cloud = (c) => `<path d="M13 34a8 8 0 0 1 .6-16A11 11 0 0 1 34.5 16 9 9 0 0 1 35 34z" fill="${c}"/>`;
+const SKY = {
+  sun: () => '<path d="M24 4v6M24 38v6M4 24h6M38 24h6M10 10l4.2 4.2M33.8 33.8L38 38M38 10l-4.2 4.2M14.2 33.8L10 38" stroke="#f08300" stroke-width="4" stroke-linecap="round"/><circle cx="24" cy="24" r="10.5" fill="#ff9d0a"/>',
+  cloud: (c) => cloud(c),
+  rain: (c) => cloud(c).replace('<path', '<path transform="translate(0 -6)"') + '<path d="M15 33l-3 8M25 33l-3 8M35 33l-3 8" stroke="#1f86f0" stroke-width="4" stroke-linecap="round"/>',
+  snow: (c) => cloud(c).replace('<path', '<path transform="translate(0 -6)"') + '<g fill="#4db5ff"><circle cx="13" cy="35" r="3"/><circle cx="24" cy="40" r="3"/><circle cx="35" cy="35" r="3"/></g>',
+};
+export function SkyIcon({ kinds, size = 44, dark }) {
+  const c = dark ? '#b9cad8' : '#8ea3b5';
+  const [a, b] = kinds;
+  if (!a) return null;
+  const g = b ? `<g transform="scale(.76)">${SKY[a](c)}</g><g transform="translate(22 22) scale(.54)">${SKY[b](c)}</g>` : SKY[a](c);
+  return <SvgXml width={size} height={size} accessible={false} xml={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">${g}</svg>`} />;
 }

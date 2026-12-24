@@ -1,7 +1,8 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Btn, Row, T, useC } from './ui';
-import { Face } from './faces';
+import { Face, SkyIcon } from './faces';
+import { skyKinds, skyName } from './sky';
 import { ST, WHAT, askOf, dutyOf, kidName, personName } from './model';
 import { W, clock, dow, hol, md } from './dates';
 
@@ -45,6 +46,21 @@ export function EventRow({ s, e, open, same }) {
         {e.bring ? <T k="sub">持ち物：{e.bring}</T> : null}
       </View>
       <Btn small title="なおす" label={e.name + 'をなおす'} onPress={() => open({ k: 'event', id: e.id })} />
+    </View>
+  );
+}
+// 天気を1日ぶん。色だけに頼らず、言葉と数字でも出す
+export const deg = (d) => [d.max != null && '最高 ' + d.max + '℃', d.min != null && '最低 ' + d.min + '℃'].filter(Boolean).join('　');
+export function SkyLine({ d, head, style }) {
+  const c = useC();
+  return (
+    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 12 }, style]}>
+      <SkyIcon kinds={skyKinds(d.code)} size={46} dark={c.dark} />
+      <View style={{ flex: 1 }}>
+        {head ? <T k="sub" style={{ fontWeight: '700' }}>{head}</T> : null}
+        <T style={{ fontWeight: '800' }}>{d.text || skyName(d.code)}</T>
+        <T k="sub">{[deg(d), d.pop != null && '雨や雪 ' + d.pop + '%'].filter(Boolean).join('　')}</T>
+      </View>
     </View>
   );
 }

@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Alert, Linking, Platform, Share, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Btn, Check, Chips, Field, Input, Pick, Row, Sheet, T, useC } from './ui';
-import { AIS, askRead, readAnswer, showPlan } from './ai';
+import { AIS, askFind, askRead, readAnswer, showPlan } from './ai';
+import { AGES, prefName } from './sky';
 import { allow } from './notify';
 import { FACES, Face } from './faces';
 import { useStore } from './store';
@@ -235,7 +236,7 @@ export function DutyForm({ date, what, onClose }) {
   );
 }
 /* 好きなAIにおたよりを読んでもらい、答えを貼りつけて予定に入れる */
-export function AiForm({ onClose }) {
+export function AiForm({ onClose, find }) {
   const { s, set, day } = useStore();
   const c = useC();
   const [text, setText] = useState('');
@@ -279,7 +280,7 @@ export function AiForm({ onClose }) {
     };
     return (
       <Sheet open title="たしかめる" onClose={onClose} onSave={save} saveText={n + '件を入れる'}>
-        <T>AIは読みまちがえることがあります。日付と時間を、おたよりと見くらべてください。</T>
+        <T>{find ? 'AIはまちがえることがあります。行く前に、主催者や施設のページで日付と時間を確かめてください。' : 'AIは読みまちがえることがあります。日付と時間を、おたよりと見くらべてください。'}</T>
         <Field label="だれの？"><Chips value={kid} onChange={setKid} items={kidItems(s, true)} /></Field>
         <View>
           {got.events.map((e) => <Check key={e.date + e.name} on={!off.includes(e.date + e.name)} plain title={jp(e.date) + (e.time ? '　' + clock(e.time) : '') + '\n' + e.name} sub={(e.bring ? '持ち物：' + e.bring : '') + (s.events.some((x) => x.date === e.date && x.name === e.name) ? '（もう入っています）' : '')} onPress={() => flip(e.date + e.name)} />)}
@@ -290,11 +291,11 @@ export function AiForm({ onClose }) {
     );
   }
   return (
-    <Sheet open title="AIにたのむ" onClose={onClose}>
+    <Sheet open title={find ? 'AIにさがしてもらう' : 'AIにたのむ'} onClose={onClose}>
       <View style={{ gap: 10 }}>
-        <T k="h2">おたよりから予定を入れる</T>
-        <T>1. AIを選ぶと、頼み方をコピーしてひらきます。貼りつけて、おたよりの写真をつけて送ってください。</T>
-        <Row>{AIS.map(([name, url]) => <Btn key={name} title={name} label={name + 'をひらく'} onPress={() => go(name, url, askRead(day))} />)}</Row>
+        <T k="h2">{find ? '子どものイベントをさがす' : 'おたよりから予定を入れる'}</T>
+        <T>{find ? '1. AIを選ぶと、「' + s.area.name + 'の近くで、子どもが楽しめるイベント」の頼み方をコピーしてひらきます。貼りつけて送ってください。' : '1. AIを選ぶと、頼み方をコピーしてひらきます。貼りつけて、おたよりの写真をつけて送ってください。'}</T>
+        <Row>{AIS.map(([name, url]) => <Btn key={name} title={name} label={name + 'をひらく'} onPress={() => go(name, url, find ? askFind(day, prefName(s.area.pref) + s.area.name, AGES.filter((x) => s.ages.includes(x[0])).map((x) => x[1]).join('と')) : askRead(day))} />)}</Row>
         {msg ? <T style={{ fontWeight: '700', backgroundColor: c.soft, padding: 12, borderRadius: 14, overflow: 'hidden' }} accessibilityLiveRegion="polite">{msg}</T> : null}
         <T style={{ marginTop: 8 }}>2. 返ってきた答えを全部コピーして、ここにもどります。</T>
         <Row><Btn kind="main" title="答えを貼りつける" onPress={paste} /></Row>
@@ -303,12 +304,12 @@ export function AiForm({ onClose }) {
         </Field>
         {text ? <Row><Btn title="この文から読みとる" onPress={() => read(text)} /></Row> : null}
       </View>
-      <View style={{ gap: 10 }}>
+      {find ? null : <View style={{ gap: 10 }}>
         <T k="h2">予定を見せて相談する</T>
         <T>これから1か月の予定をコピーして、AIをひらきます。お子さんの名前は「子ども1」のように置きかえます。</T>
         <Row>{AIS.map(([name, url]) => <Btn key={name} small title={name} label={name + 'に予定を相談する'} onPress={() => go(name, url, showPlan(s, day))} />)}</Row>
-      </View>
-      <T k="sub">写真や文章は、選んだAIの会社に送られます。名前や住所が写っているときは、隠してから送ってください。このアプリから勝手に送ることはありません。</T>
+      </View>}
+      <T k="sub">{find ? '貼りつけた文は、選んだAIの会社に送られます。文に入るのは、市区町村の名前と年れいの範囲だけです。' : '写真や文章は、選んだAIの会社に送られます。名前や住所が写っているときは、隠してから送ってください。このアプリから勝手に送ることはありません。'}</T>
     </Sheet>
   );
 }

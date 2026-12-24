@@ -26,6 +26,16 @@
         {
           "enableRemoteNotifications": false
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "今いる市区町村を調べて、その地域の天気と子ども向けイベントを出します。",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false
+        }
       ]
     ]
   }

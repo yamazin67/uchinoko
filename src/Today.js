@@ -4,12 +4,13 @@ import { Band, Btn, Check, Row, T, useC } from './ui';
 import { Face } from './faces';
 import { useStore } from './store';
 import { bagOn, dayText, eventsOn, turnOrder } from './model';
-import { Duty, EventRow, hasDuty } from './parts';
+import { Duty, EventRow, SkyLine, hasDuty } from './parts';
+import { isWet, skyKinds, skyOn } from './sky';
 import { send } from './forms';
 import { W, add, dow, hol, jp } from './dates';
 
-export function Today({ open, wide, top }) {
-  const { s, set, day } = useStore();
+export function Today({ open, go, wide, top }) {
+  const { s, set, day, sky } = useStore();
   const c = useC();
   const [n, setN] = useState(0);
   const [edit, setEdit] = useState(false);
@@ -17,6 +18,7 @@ export function Today({ open, wide, top }) {
   const d = add(day, n);
   const w = n ? 'あした' : 'きょう';
   const ev = eventsOn(s, d);
+  const air = skyOn(sky, d);
   const duty = hasDuty(s, d);
   const soon = s.events.filter((e) => e.bring && e.date > d && e.date <= add(d, 10)).sort((a, b) => (a.date < b.date ? -1 : 1));
   const bags = s.kids.map((k) => [k, bagOn(s, d, k.id)]);
@@ -38,6 +40,7 @@ export function Today({ open, wide, top }) {
         {any ? <Btn small on={edit} title={edit ? 'おわる' : 'なおす'} label={edit ? 'なおすのをおわる' : '持ち物をなおす'} onPress={() => setEdit(!edit)} /> : null}
       </Row>
       {edit && any ? <T k="sub">なおしたい持ち物を押してください。</T> : null}
+      {gear(air) ? <T style={{ fontWeight: '700' }}>{gear(air)}</T> : null}
       {hol(d) && any ? <T k="sub">{hol(d)}です。園が休みなら、持ち物はいりません。</T> : null}
       {any ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
@@ -80,6 +83,14 @@ export function Today({ open, wide, top }) {
     </Band>
   ) : null;
 
+  const area = !s.area ? (
+    <Band wide={wide} key="area">
+      <T k="h2" accessibilityRole="header">天気とおでかけ先を出す</T>
+      <T>住んでいる地域を決めると、きょうとあしたの天気、休みの日の子ども向けイベントを見られます。</T>
+      <Row><Btn kind="main" title="地域を決める" onPress={() => open({ k: 'area' })} /></Row>
+    </Band>
+  ) : null;
+
   return (
     <View>
       <View style={{ backgroundColor: c.sun, paddingTop: top + 14, paddingBottom: 22, paddingHorizontal: 18 }}>
@@ -88,6 +99,11 @@ export function Today({ open, wide, top }) {
             <T style={{ fontWeight: '700' }}>{jp(d) + (hol(d) ? '\n' + hol(d) : '')}</T>
             <Row style={{ gap: 6 }}><SunBtn on={!n} title="きょう" onPress={() => setN(0)} /><SunBtn on={!!n} title="あした" onPress={() => setN(1)} /></Row>
           </Row>
+          {air ? (
+            <Pressable onPress={() => go('out')} accessibilityRole="button" accessibilityHint="1週間の天気を見る" style={({ pressed }) => [S.sky, { backgroundColor: c.card, opacity: pressed ? 0.7 : 1 }]}>
+              <SkyLine d={air} head={s.area.name + 'の天気'} />
+            </Pressable>
+          ) : null}
           <T k="h1" accessibilityRole="header" style={{ marginTop: 6 }}>{s.kids.length > 1 ? 'だれが さき？' : w + 'の ' + s.kids[0].name}</T>
           {s.kids.length > 1 ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 }}>
@@ -105,11 +121,19 @@ export function Today({ open, wide, top }) {
           ) : null}
         </View>
       </View>
-      {wide ? <View style={S.cols}><View style={S.col}>{plan}{bag}</View><View style={S.col}>{ready}{bell}{rota}</View></View> : <View>{plan}{bag}{ready}{bell}{rota}</View>}
+      {wide ? <View style={S.cols}><View style={S.col}>{plan}{bag}</View><View style={S.col}>{ready}{bell}{rota}{area}</View></View> : <View>{plan}{bag}{ready}{bell}{rota}{area}</View>}
       <Big id={big} date={d} w={w} canSwap={!n} onClose={() => setBig(null)} />
     </View>
   );
 }
+// 天気に合わせて、出しておくとよい物
+const gear = (d) => {
+  if (!d) return '';
+  const k = skyKinds(d.code);
+  if (isWet(d)) return k.includes('snow') ? '雪や雨の予報です。長ぐつ、手ぶくろ、かさも。' : '雨の予報です。かさと長ぐつも。';
+  if (d.max != null && d.max >= 30) return '暑くなる予報です。ぼうしと飲みものを多めに。';
+  return '';
+};
 function SunBtn({ on, title, onPress }) {
   const c = useC();
   return <Btn small on={on} title={title} onPress={onPress} style={on ? null : { backgroundColor: c.card }} />;
@@ -142,6 +166,7 @@ function Big({ id, date, w, canSwap, onClose }) {
 }
 const S = StyleSheet.create({
   wide: { width: '100%', maxWidth: 1080, alignSelf: 'center' },
+  sky: { borderRadius: 24, paddingHorizontal: 14, paddingVertical: 10, marginTop: 12, marginBottom: 6, maxWidth: 560 },
   turn: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 24, padding: 10, flexGrow: 1, flexBasis: 155, minHeight: 78 },
   cols: { flexDirection: 'row', gap: 18, padding: 18, width: '100%', maxWidth: 1160, alignSelf: 'center' },
   col: { flex: 1, gap: 18 },

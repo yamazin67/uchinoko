@@ -28,12 +28,12 @@ export function Band({ tone = 'bg', children, style, wide }) {
 }
 export const Row = ({ children, style }) => <View style={[S.row, style]}>{children}</View>;
 
-export function Btn({ title, onPress, kind, on, small, label, style, disabled }) {
+export function Btn({ title, onPress, kind, on, small, label, style, disabled, color }) {
   const c = useC();
   const tone = useContext(On);
   const main = kind === 'main' || on;
   const bg = kind === 'danger' ? 'transparent' : main ? c.btn : tone === 'bg' ? c.soft : c.card;
-  const ink = kind === 'danger' ? c.red : main ? c.btnInk : c.ink;
+  const ink = color ? color : kind === 'danger' ? c.red : main ? c.btnInk : c.ink;
   return (
     <Pressable
       onPress={onPress}
@@ -87,8 +87,9 @@ export function Chips({ items, value, onChange, multi }) {
 }
 function Chip({ on, label, icon, onPress }) {
   const c = useC();
+  const tone = useContext(On);
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} style={({ pressed }) => [S.chip, { backgroundColor: on ? c.btn : c.soft, opacity: pressed ? 0.7 : 1 }, icon && { paddingLeft: 6 }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} style={({ pressed }) => [S.chip, { backgroundColor: on ? c.btn : tone === 'bg' ? c.soft : c.card, opacity: pressed ? 0.7 : 1 }, icon && { paddingLeft: 6 }]}>
       {icon}
       <Text maxFontSizeMultiplier={MAX} style={[S.btnT, { color: on ? c.btnInk : c.ink }]}>{label}</Text>
     </Pressable>

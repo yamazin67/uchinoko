@@ -4,11 +4,12 @@ import { Band, Btn, Row, T, useC } from './ui';
 import { COL } from './faces';
 import { useStore } from './store';
 import { eventsOn } from './model';
-import { Duty, EventRow, hasDuty } from './parts';
+import { Duty, EventRow, SkyLine, hasDuty } from './parts';
+import { skyOn } from './sky';
 import { W, add, dow, hol, jp } from './dates';
 
 export function Plan({ open, wide, top }) {
-  const { s, day } = useStore();
+  const { s, day, sky } = useStore();
   const c = useC();
   const [off, setOff] = useState(0);
   const [sel, setSel] = useState('');
@@ -59,6 +60,7 @@ export function Plan({ open, wide, top }) {
   const one = (
     <Band tone="soft" wide={wide}>
       <T k="h2" accessibilityRole="header">{jp(pick) + (hol(pick) ? '　' + hol(pick) : '')}</T>
+      {!past && skyOn(sky, pick) ? <SkyLine d={skyOn(sky, pick)} /> : null}
       {ev.length ? <View>{ev.map((e) => <EventRow key={e.id} s={s} e={e} open={open} same />)}</View> : <T k="sub">この日の予定はありません</T>}
       {hasDuty(s, pick) ? <Duty s={s} date={pick} open={open} onSoft /> : null}
       {past ? null : <Row><Btn title="この日に予定を入れる" onPress={() => open({ k: 'event', date: pick })} />{s.people.length ? <Btn title="お迎えをお願いする" onPress={() => open({ k: 'duty', date: pick, what: 'pick' })} /> : null}</Row>}

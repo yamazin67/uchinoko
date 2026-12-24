@@ -4,8 +4,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { EMPTY, sweep, tidy } from './model';
 import { today } from './dates';
 import { book } from './notify';
+import { loadAreas, loadSky, matchPlace, toArea } from './sky';
+import { whereAmI } from './place';
 
 const KEY = 'uchinoko-1';
+const SKY = 'uchinoko-sky';
+const FRESH = 30 * 6e4;
 const Ctx = createContext(null);
 export const useStore = () => useContext(Ctx);
 const copy = (x) => JSON.parse(JSON.stringify(x));
@@ -17,6 +21,9 @@ export function Store({ children }) {
   const now = useRef(null);
   const chain = useRef(Promise.resolve());
   const timer = useRef(null);
+  const [sky, setSky] = useState(null);
+  const [skyBad, setSkyBad] = useState(false);
+  const air = useRef({ got: 0, code: '', busy: false, trip: 0 });
 
   const say = useCallback((text, back) => setMsg({ text, back, n: Date.now() }), []);
   const put = useCallback((x) => {
@@ -36,12 +43,48 @@ export function Store({ children }) {
     if (text) say(text, undo ? () => put(old) : null);
   }, [put, say]);
 
+  /* 天気は、ひらいたときに30分より古ければ取りなおす。電波がないときは前の予報を出す */
+  const look = useCallback(async (force) => {
+    const x = air.current;
+    const s0 = now.current;
+    if (!s0 || x.busy) return;
+    x.busy = true;
+    try {
+      if (s0.follow && (force || Date.now() - x.trip > FRESH)) {
+        x.trip = Date.now();
+        const p = await whereAmI(false).catch(() => null);
+        if (p?.city) {
+          const book2 = await loadAreas();
+          const hit = matchPlace(book2, p);
+          const area = hit.length && !hit.some((h) => h[0] === now.current.area?.code) && toArea(book2, hit[0][0]);
+          if (area && area.name !== now.current.area?.name) set((d) => { d.area = area; }, '今いる ' + area.name + ' に合わせました');
+        }
+      }
+      const area = now.current.area;
+      if (!area) return setSky(null);
+      if (x.code !== area.code) { x.code = area.code; x.got = 0; setSky((k) => (k?.code === area.code ? k : null)); }
+      if (!force && Date.now() - x.got < FRESH) return;
+      const k = await loadSky(area);
+      x.got = Date.now();
+      setSky(k);
+      setSkyBad(false);
+      AsyncStorage.setItem(SKY, JSON.stringify({ got: x.got, sky: k })).catch(() => {});
+    } catch {
+      setSkyBad(true);
+    } finally {
+      x.busy = false;
+    }
+  }, [set]);
+  useEffect(() => { if (s) look(); }, [s?.area?.code, s?.follow, !!s, look]);
+
   useEffect(() => {
     (async () => {
       let raw = null;
       try {
         raw = await AsyncStorage.getItem(KEY);
         const x = sweep(tidy(raw ? JSON.parse(raw) : EMPTY));
+        const old = x.area && JSON.parse((await AsyncStorage.getItem(SKY).catch(() => null)) || 'null');
+        if (old?.sky?.code === x.area?.code && Array.isArray(old?.sky?.days)) { Object.assign(air.current, { got: old.got, code: x.area.code }); setSky(old.sky); }
         now.current = x;
         setS(x);
         book(x).catch(() => {});
@@ -58,10 +101,13 @@ export function Store({ children }) {
       if (st !== 'active') return;
       roll();
       if (now.current) book(now.current).catch(() => {});
+      look();
     });
     return () => { clearInterval(t); a.remove(); };
   }, []);
 
-  const v = useMemo(() => ({ s, set, day, say, msg, hush: () => setMsg(null) }), [s, set, day, say, msg]);
+  // 2日より前の予報は、もう当てにならないので出さない
+  const live = sky && s?.area && sky.code === s.area.code && Date.now() - new Date(sky.at).getTime() < 48 * 36e5 ? sky : null;
+  const v = useMemo(() => ({ s, set, day, say, msg, sky: live, skyBad, look, hush: () => setMsg(null) }), [s, set, day, say, msg, live, skyBad, look]);
   return <Ctx.Provider value={v}>{children}</Ctx.Provider>;
 }

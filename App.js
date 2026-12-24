@@ -7,11 +7,12 @@ import { Btn, T, useC } from './src/ui';
 import { Face, Icon } from './src/faces';
 import { Today } from './src/Today';
 import { Plan } from './src/Plan';
+import { AreaForm, Out } from './src/Out';
 import { BellForm, Settings } from './src/Settings';
 import { AiForm, BagForm, DutyForm, EventForm, Family, RotaForm, TurnForm } from './src/forms';
 
-const TABS = [['today', 'きょう', Today], ['plan', 'よてい', Plan], ['set', 'せってい', Settings]];
-const FORMS = { ai: AiForm, family: Family, turn: TurnForm, bag: BagForm, event: EventForm, rota: RotaForm, duty: DutyForm, bell: BellForm };
+const TABS = [['today', 'きょう', Today], ['plan', 'よてい', Plan], ['out', 'おでかけ', Out], ['set', 'せってい', Settings]];
+const FORMS = { ai: AiForm, area: AreaForm, family: Family, turn: TurnForm, bag: BagForm, event: EventForm, rota: RotaForm, duty: DutyForm, bell: BellForm };
 
 export default function App() {
   return <SafeAreaProvider><Store><Main /></Store></SafeAreaProvider>;
@@ -41,7 +42,7 @@ function Main() {
   return (
     <View style={[X.full, { backgroundColor: c.bg }]}>
       <StatusBar style={c.dark ? 'light' : 'dark'} />
-      {TABS.map(([k, , Screen]) => (k === tab ? <ScrollView key={k} contentContainerStyle={{ paddingBottom: 28 }}><Screen open={setForm} wide={wide} top={pad.top} /></ScrollView> : null))}
+      {TABS.map(([k, , Screen]) => (k === tab ? <ScrollView key={k} contentContainerStyle={{ paddingBottom: 28 }}><Screen open={setForm} go={setTab} wide={wide} top={pad.top} /></ScrollView> : null))}
       <View style={[X.nav, { backgroundColor: c.dark ? c.card : c.bg, borderTopColor: c.line, paddingBottom: Math.max(pad.bottom - 6, 8) }]}>
         {TABS.map(([k, l]) => {
           const on = k === tab;
@@ -73,7 +74,7 @@ function Toast() {
   return (
     <View accessibilityLiveRegion="polite" style={[X.toast, { bottom: 84 + pad.bottom, backgroundColor: c.dark ? '#fff4cf' : '#2b2205' }]}>
       <Text maxFontSizeMultiplier={1.4} style={{ flex: 1, fontSize: 15, lineHeight: 22, fontWeight: '700', color: c.dark ? '#2b2205' : '#fff' }}>{msg.text}</Text>
-      {msg.back ? <Btn small title="もどす" onPress={() => { msg.back(); hush(); }} style={{ backgroundColor: c.dark ? '#e6d79f' : '#fff4c7' }} /> : null}
+      {msg.back ? <Btn small title="もどす" color="#2b2205" onPress={() => { msg.back(); hush(); }} style={{ backgroundColor: c.dark ? '#e6d79f' : '#fff4c7' }} /> : null}
     </View>
   );
 }

@@ -6,6 +6,7 @@ import { useStore } from './store';
 import { EMPTY, personName } from './model';
 import { ask } from './forms';
 import { allow, allowed, trial } from './notify';
+import { prefName } from './sky';
 import { W, clock } from './dates';
 
 export function Settings({ open, wide, top }) {
@@ -29,6 +30,10 @@ export function Settings({ open, wide, top }) {
         <Row><Btn title={n.on ? '時間をかえる' : 'お知らせを使う'} onPress={() => open({ k: 'bell' })} /></Row>
       </Band>
       <Band tone="soft" wide={wide}>
+        <Row style={{ justifyContent: 'space-between' }}><T k="h2" accessibilityRole="header">天気とイベントの地域</T><Btn small title={s.area ? 'かえる' : '決める'} label="地域をかえる" onPress={() => open({ k: 'area' })} /></Row>
+        <T>{s.area ? prefName(s.area.pref) + ' ' + s.area.name + (s.follow ? '（今いる場所に合わせる）' : '') : 'まだ決めていません'}</T>
+      </Band>
+      <Band wide={wide}>
         <Row style={{ justifyContent: 'space-between' }}><T k="h2" accessibilityRole="header">いつもの送り迎え</T><Btn small title={rota.length ? 'なおす' : '決める'} label="いつもの送り迎えをなおす" onPress={() => open({ k: 'rota' })} /></Row>
         {rota.length ? rota.map((i) => <T key={i}>{W[i]}　送り {personName(s, s.rota.send[i]) || 'なし'}　迎え {personName(s, s.rota.pick[i]) || 'なし'}</T>) : <T k="sub">曜日ごとの担当を決めておけます。</T>}
       </Band>
@@ -44,7 +49,8 @@ export function Settings({ open, wide, top }) {
       ) : null}
       <Band tone="soft" wide={wide}>
         <T k="h2" accessibilityRole="header">データについて</T>
-        <T>入れた内容は、この端末の中だけに保存します。外へ送ったり、集めたりしません。広告もありません。</T>
+        <T>入れた内容は、この端末の中だけに保存します。集めたりしません。広告もありません。</T>
+        <T k="sub">天気は、気象庁のホームページから受け取ります。位置情報は、今いる市区町村を調べるときだけ使い、保存するのは市区町村の名前だけです。</T>
         <T k="sub">いまは、ほかのスマホと内容を合わせることはできません。アプリを消すと、内容も消えます。</T>
         <Row><Btn kind="danger" title="入れた内容を全部消す" onPress={() => ask('全部消しますか？', '名前、予定、持ち物、送り迎えがすべて消えます。もとにもどせません。', '全部消す', () => set((d) => { for (const k of Object.keys(d)) delete d[k]; Object.assign(d, JSON.parse(JSON.stringify(EMPTY))); }))} /></Row>
       </Band>
