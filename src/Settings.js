@@ -1,0 +1,101 @@
+import React, { useEffect, useState } from 'react';
+import { AppState, Linking, Platform, View } from 'react-native';
+import { Band, Btn, Chips, Field, Pick, Row, Sheet, T, useC } from './ui';
+import { Face } from './faces';
+import { useStore } from './store';
+import { EMPTY, personName } from './model';
+import { ask } from './forms';
+import { allow, allowed, trial } from './notify';
+import { W, clock } from './dates';
+
+export function Settings({ open, wide, top }) {
+  const { s, set } = useStore();
+  const c = useC();
+  const [no, setNo] = useState(false);
+  useEffect(() => {
+    const look = () => { if (s.note.on) allowed().then((x) => setNo(!x)).catch(() => {}); else setNo(false); };
+    look();
+    const a = AppState.addEventListener('change', (x) => x === 'active' && look());
+    return () => a.remove();
+  }, [s.note.on]);
+  const n = s.note;
+  const rota = [1, 2, 3, 4, 5, 6].filter((i) => s.rota.send[i] || s.rota.pick[i]);
+  const left = (
+    <>
+      <Band wide={wide}>
+        <T k="h2" accessibilityRole="header">お知らせ</T>
+        {no ? <><T style={{ color: c.red, fontWeight: '700' }}>iPhoneの設定で、このアプリの通知が止まっています。</T><Row><Btn kind="main" title="設定をひらく" onPress={() => Linking.openSettings()} /></Row></> : null}
+        <T>{n.on ? [n.eveOn && '前の日の ' + clock(n.eve), n.mornOn && '当日の ' + clock(n.morn), n.before && 'お願いの1時間前'].filter(Boolean).join('、') || '全部とめています' : '使っていません'}</T>
+        <Row><Btn title={n.on ? '時間をかえる' : 'お知らせを使う'} onPress={() => open({ k: 'bell' })} /></Row>
+      </Band>
+      <Band tone="soft" wide={wide}>
+        <Row style={{ justifyContent: 'space-between' }}><T k="h2" accessibilityRole="header">いつもの送り迎え</T><Btn small title={rota.length ? 'なおす' : '決める'} label="いつもの送り迎えをなおす" onPress={() => open({ k: 'rota' })} /></Row>
+        {rota.length ? rota.map((i) => <T key={i}>{W[i]}　送り {personName(s, s.rota.send[i]) || 'なし'}　迎え {personName(s, s.rota.pick[i]) || 'なし'}</T>) : <T k="sub">曜日ごとの担当を決めておけます。</T>}
+      </Band>
+    </>
+  );
+  const right = (
+    <>
+      {s.kids.length > 1 ? (
+        <Band wide={wide}>
+          <Row style={{ justifyContent: 'space-between' }}><T k="h2" accessibilityRole="header">順番を決めること</T><Btn small title="ふやす" label="順番をふやす" onPress={() => open({ k: 'turn' })} /></Row>
+          {s.turns.length ? s.turns.map((t) => <Row key={t.id} style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><T style={{ flex: 1 }}>{t.name}</T><Btn small title="なおす" label={t.name + 'をなおす'} onPress={() => open({ k: 'turn', id: t.id })} /></Row>) : <T k="sub">おふろやエレベーターのボタンなど、もめやすいことを入れておけます。</T>}
+        </Band>
+      ) : null}
+      <Band tone="soft" wide={wide}>
+        <T k="h2" accessibilityRole="header">データについて</T>
+        <T>入れた内容は、この端末の中だけに保存します。外へ送ったり、集めたりしません。広告もありません。</T>
+        <T k="sub">いまは、ほかのスマホと内容を合わせることはできません。アプリを消すと、内容も消えます。</T>
+        <Row><Btn kind="danger" title="入れた内容を全部消す" onPress={() => ask('全部消しますか？', '名前、予定、持ち物、送り迎えがすべて消えます。もとにもどせません。', '全部消す', () => set((d) => { for (const k of Object.keys(d)) delete d[k]; Object.assign(d, JSON.parse(JSON.stringify(EMPTY))); }))} /></Row>
+      </Band>
+    </>
+  );
+  return (
+    <View>
+      <View style={{ backgroundColor: c.sun, paddingTop: top + 14, paddingBottom: 22, paddingHorizontal: 18 }}>
+        <View style={[{ gap: 12 }, wide && { width: '100%', maxWidth: 1080, alignSelf: 'center' }]}>
+          <T k="h1" accessibilityRole="header">せってい</T>
+          <Row style={{ gap: 16 }}>{s.kids.map((k) => <View key={k.id} style={{ alignItems: 'center', gap: 4 }}><Face kid={k} size={72} /><T style={{ fontWeight: '700' }}>{k.name}</T></View>)}</Row>
+          <T>送り迎えをする人：{s.people.map((p) => p.name).join('、') || 'まだいません'}</T>
+          <Row><Btn kind="main" title="名前とマークをかえる" onPress={() => open({ k: 'family' })} /></Row>
+        </View>
+      </View>
+      {wide ? <View style={{ flexDirection: 'row', gap: 18, padding: 18, width: '100%', maxWidth: 1160, alignSelf: 'center' }}><View style={{ flex: 1, gap: 18 }}>{left}</View><View style={{ flex: 1, gap: 18 }}>{right}</View></View> : <View>{left}{right}</View>}
+    </View>
+  );
+}
+
+export function BellForm({ onClose }) {
+  const { s, set, say } = useStore();
+  const c = useC();
+  const [n, setN] = useState({ ...s.note, on: true });
+  const [no, setNo] = useState(false);
+  const yes = [[1, '出す'], [0, '出さない']];
+  const save = async () => {
+    const ok = await allow().catch(() => false);
+    if (!ok) return setNo(true);
+    set((d) => { d.note = n; }, 'お知らせを予約しました');
+    onClose();
+  };
+  return (
+    <Sheet open title="お知らせ" onClose={onClose} onSave={save}>
+      {no ? <View style={{ gap: 10 }}><T style={{ color: c.red, fontWeight: '700' }}>通知が許可されていません。{Platform.OS === 'ios' ? '設定' : '端末の設定'}で、このアプリの通知を許可してください。</T><Row><Btn title="設定をひらく" onPress={() => Linking.openSettings()} /></Row></View> : null}
+      <Field label="前の日の夜" note="あしたの予定、送り迎え、持ち物をまとめて1通で知らせます。">
+        <Chips value={n.eveOn ? 1 : 0} onChange={(v) => setN({ ...n, eveOn: !!v })} items={yes} />
+        {n.eveOn ? <Pick mode="time" value={n.eve} onChange={(eve) => setN({ ...n, eve })} label="前の日の夜の時間" /> : null}
+      </Field>
+      <Field label="当日の朝" note="きょうの予定と送り迎えを知らせます。">
+        <Chips value={n.mornOn ? 1 : 0} onChange={(v) => setN({ ...n, mornOn: !!v })} items={yes} />
+        {n.mornOn ? <Pick mode="time" value={n.morn} onChange={(morn) => setN({ ...n, morn })} label="当日の朝の時間" /> : null}
+      </Field>
+      <Field label="送り迎えをお願いした日の1時間前" note="時間を決めてお願いしたときだけ出ます。">
+        <Chips value={n.before ? 1 : 0} onChange={(v) => setN({ ...n, before: !!v })} items={yes} />
+      </Field>
+      <T k="sub">お知らせは、この端末だけに届きます。約4週間先までを予約するので、ときどきアプリを開いてください。</T>
+      <Row>
+        <Btn title="ためしに出す" onPress={async () => { if (await allow().catch(() => false)) { await trial().catch(() => {}); say('5秒後に届きます'); } else setNo(true); }} />
+        {s.note.on ? <Btn kind="danger" title="お知らせをやめる" onPress={() => { set((d) => { d.note.on = false; }, 'お知らせをやめました'); onClose(); }} /> : null}
+      </Row>
+    </Sheet>
+  );
+}
