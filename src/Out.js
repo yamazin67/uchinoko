@@ -20,7 +20,7 @@ export function Out({ open, wide, top }) {
   // 予報がまだ無くても、つぎの休みは出しておく
   const rest = Array.from({ length: 7 }, (_, i) => add(day, i)).filter(off).slice(0, 4);
   const wet = days.some((d) => rest.includes(d.date) && isWet(d));
-  const when = sky ? new Date(sky.at) : null;
+  const when = sky ? jp(sky.at.slice(0, 10)) + ' ' + +sky.at.slice(11, 13) + '時' : ''; // 日本時間のまま出す
 
   const head = (
     <View style={{ backgroundColor: c.sun, paddingTop: top + 14, paddingBottom: 22, paddingHorizontal: 18 }}>
@@ -92,7 +92,7 @@ export function Out({ open, wide, top }) {
           ))}
         </View>
       ) : skyBad ? <T>天気を受け取れませんでした。電波のよい所で、もう一度ためしてください。</T> : <ActivityIndicator color={c.ink} />}
-      {when ? <T k="sub">{(when.getMonth() + 1) + '月' + when.getDate() + '日 ' + when.getHours() + '時の発表。' + [sky.spot && '気温は' + sky.spot, sky.weekSpot && sky.weekSpot !== sky.spot && md(days.find((d) => d.far)?.date || day) + 'からは' + sky.weekSpot].filter(Boolean).join('、') + (sky.spot || sky.weekSpot ? 'の予想です。' : '') + '\n出典：気象庁ホームページ（見やすく加工しています）'}</T> : null}
+      {when ? <T k="sub">{when + 'の発表。' + [sky.spot && '気温は' + sky.spot, sky.weekSpot && sky.weekSpot !== sky.spot && md(days.find((d) => d.far)?.date || day) + 'からは' + sky.weekSpot].filter(Boolean).join('、') + (sky.spot || sky.weekSpot ? 'の予想です。' : '') + '\n出典：気象庁ホームページ（見やすく加工しています）'}</T> : null}
       {when && skyBad ? <T k="sub">新しい予報を受け取れなかったので、前の予報を出しています。</T> : null}
       <Row>
         <Btn title="警報・注意報を見る" onPress={() => visit(LINKS.warn(area))} />
