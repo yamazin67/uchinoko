@@ -3,16 +3,16 @@ import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Band, Btn, Check, Row, T, useC } from './ui';
 import { Face } from './faces';
 import { useStore } from './store';
-import { bagOn, dayText, eventsOn, turnOrder } from './model';
+import { bagOn, coming, dayText, eventsOn, restAll, restOf, turnOrder } from './model';
 import { Duty, EventRow, SkyLine, hasDuty } from './parts';
 import { isWet, skyKinds, skyOn } from './sky';
 import { send } from './forms';
 import { W, add, dow, hol, jp } from './dates';
 
-export function Today({ open, go, wide, top }) {
+export function Today({ open, go, wide, top, spot }) {
   const { s, set, day, sky } = useStore();
   const c = useC();
-  const [n, setN] = useState(0);
+  const [n, setN] = useState(spot && spot > day ? 1 : 0);
   const [edit, setEdit] = useState(false);
   const [big, setBig] = useState(null);
   const d = add(day, n);
@@ -20,19 +20,22 @@ export function Today({ open, go, wide, top }) {
   const ev = eventsOn(s, d);
   const air = skyOn(sky, d);
   const duty = hasDuty(s, d);
-  const soon = s.events.filter((e) => e.bring && e.date > d && e.date <= add(d, 10)).sort((a, b) => (a.date < b.date ? -1 : 1));
+  // 毎週のものは、いつもの持ち物なので出さない
+  const soon = coming(s, add(d, 1)).filter((e) => e.bring && e.rep !== 'w' && e.on > d && e.on <= add(d, 10));
+  const got = (e) => e.ready === e.on || (e.ready === true && !e.rep);
+  const off = restAll(s, d) ? restOf(s, d, s.kids[0].id) : null;
   const bags = s.kids.map((k) => [k, bagOn(s, d, k.id)]);
   const any = bags.some((x) => x[1].length);
   const noRota = !Object.values({ ...s.rota.send, ...s.rota.pick }).some(Boolean) && !Object.keys(s.duty).length;
   const tick = (id, k) => set((x) => { const b = x.bag.find((y) => y.id === id); b.done = k ? b.done.filter((y) => y !== d) : [...b.done, d]; });
 
-  const plan = duty || ev.length ? (
+  const plan = (
     <Band wide={wide} key="plan">
-      <T k="h2" accessibilityRole="header">{w}の予定</T>
+      <Row style={{ justifyContent: 'space-between' }}><T k="h2" accessibilityRole="header">{w}の予定</T><Btn small title="ふやす" label={w + 'の予定をふやす'} onPress={() => open({ k: 'event', date: d })} /></Row>
       {duty ? <Duty s={s} date={d} open={open} /> : null}
-      {ev.length ? <View>{ev.map((e) => <EventRow key={e.id} s={s} e={e} open={open} same />)}</View> : null}
+      {ev.length ? <View>{ev.map((e) => <EventRow key={e.id} s={s} e={e} on={d} open={open} same />)}</View> : duty ? null : <T k="sub">予定はありません。</T>}
     </Band>
-  ) : null;
+  );
   const bag = (
     <Band tone="soft" wide={wide} key="bag">
       <Row style={{ justifyContent: 'space-between' }}>
@@ -51,21 +54,21 @@ export function Today({ open, go, wide, top }) {
                 <T k="h3" style={{ flexShrink: 1 }}>{k.name}</T>
                 {l.length ? <T k="sub">{l.every((b) => b.done.includes(d)) ? 'そろった' : l.filter((b) => b.done.includes(d)).length + ' / ' + l.length}</T> : null}
               </Row>
-              {l.length ? l.map((b) => (edit ? <Btn key={b.id} title={b.name} label={b.name + 'をなおす'} onPress={() => open({ k: 'bag', id: b.id })} style={{ marginTop: 6, alignItems: 'flex-start', borderRadius: 16 }} /> : <Check key={b.id} title={b.name} on={b.done.includes(d)} onPress={() => tick(b.id, b.done.includes(d))} />)) : <T k="sub">この曜日はありません</T>}
+              {l.length ? l.map((b) => (edit ? <Btn key={b.id} title={b.name} label={b.name + 'をなおす'} onPress={() => open({ k: 'bag', id: b.id })} style={{ marginTop: 6, alignItems: 'flex-start', borderRadius: 16 }} /> : <Check key={b.id} title={b.name} on={b.done.includes(d)} onPress={() => tick(b.id, b.done.includes(d))} />)) : <T k="sub">{restOf(s, d, k.id) ? 'お休み（' + restOf(s, d, k.id).name + '）' : 'この曜日はありません'}</T>}
             </View>
           ))}
         </View>
-      ) : <T k="sub">{s.bag.length ? W[dow(d)] + '曜日の持ち物はありません。' : 'すいとうや着替えなど、毎週もっていくものを入れておけます。'}</T>}
+      ) : <T k="sub">{off ? off.name + 'なので、毎週の持ち物はお休みです。' : s.bag.length ? W[dow(d)] + '曜日の持ち物はありません。' : 'すいとうや着替えなど、毎週もっていくものを入れておけます。'}</T>}
       <Row>
         {edit || !any ? <Btn title="持ち物をふやす" onPress={() => open({ k: 'bag' })} /> : null}
-        {any || ev.length || duty ? <Btn title={w + 'のことを送る'} onPress={() => send(dayText(s, d))} /> : null}
+        {any || ev.length || duty ? <Btn title={w + 'のことを送る'} onPress={() => send(dayText(s, d, air))} /> : null}
       </Row>
     </Band>
   );
   const ready = soon.length ? (
     <Band wide={wide} key="ready">
       <T k="h2" accessibilityRole="header">早めにそろえるもの</T>
-      <View>{soon.map((e) => <Check key={e.id} title={e.bring} sub={jp(e.date) + '　' + e.name} on={!!e.ready} onPress={() => set((x) => { const y = x.events.find((z) => z.id === e.id); y.ready = !y.ready; })} />)}</View>
+      <View>{soon.map((e) => <Check key={e.id} title={e.bring} sub={jp(e.on) + '　' + e.name} on={got(e)} onPress={() => set((x) => { x.events.find((z) => z.id === e.id).ready = got(e) ? false : e.on; })} />)}</View>
     </Band>
   ) : null;
   const rota = noRota ? (

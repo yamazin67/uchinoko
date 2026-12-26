@@ -24,18 +24,18 @@ export async function allowed() {
 // 予約を作りなおす。続けて呼ばれたときは、最後の内容だけを使う
 let last = null;
 let busy = false;
-export async function book(state) {
-  last = state;
+export async function book(state, sky) {
+  last = { state, sky };
   if (busy || !real) return;
   busy = true;
   try {
     while (last) {
-      const s = last;
+      const { state: s, sky: k } = last;
       last = null;
       await Notifications.cancelAllScheduledNotificationsAsync();
       if (!s.note.on || !(await allowed())) continue;
       if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('default', { name: 'お知らせ', importance: Notifications.AndroidImportance.HIGH });
-      for (const x of plan(s)) {
+      for (const x of plan(s, new Date(), k)) {
         if (last) break;
         await Notifications.scheduleNotificationAsync({
           content: { title: x.title, body: x.body, sound: true, data: { d: x.d } },
@@ -46,6 +46,20 @@ export async function book(state) {
   } finally {
     busy = false;
   }
+}
+// お知らせを押してひらいたときに、その日を出す
+export function onOpen(fn) {
+  if (!real) return () => {};
+  const read = (r) => {
+    const d = r?.notification?.request?.content?.data?.d;
+    if (typeof d === 'string') fn(d);
+  };
+  // 起動のきっかけが分からないときは、ふつうにひらく
+  const forget = () => { try { Notifications.clearLastNotificationResponse(); } catch {} };
+  try { read(Notifications.getLastNotificationResponse()); } catch {}
+  forget();
+  const l = Notifications.addNotificationResponseReceivedListener((r) => { read(r); forget(); });
+  return () => l.remove();
 }
 export async function trial() {
   if (!real) return;

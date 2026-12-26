@@ -1,4 +1,5 @@
-import { add, at, clock, dow, hol, jp, md, num, today, uid } from './dates';
+import { W, add, at, clock, dow, hol, jp, md, num, today, uid } from './dates';
+import { skyName, skyOn } from './sky';
 
 export const EMPTY = {
   v: 1,
@@ -9,7 +10,7 @@ export const EMPTY = {
   rota: { send: {}, pick: {} }, // 曜日ごとの担当 {1: 'p0'}
   duty: {}, // その日だけの変更 {'2026-12-24': {send, pick}}
   asks: {}, // お願い {'2026-12-24-pick': {to, time, kids, memo, st}}
-  events: [], // {id, name, date, time, kid, bring, ready}
+  events: [], // {id, name, date, time, kid, bring, ready} ＋ end:何日も続くときの最後の日 / rep:'w'毎週 'y'毎年 / until:毎週の終わり / skip:その日だけ休み / off:園や学校が休み / bell:この予定だけのお知らせ
   area: null, // 住んでいる地域 {code, name, pref, …}。緯度と経度は持たない
   follow: false, // 出かけた先の天気に合わせる
   ages: [], // イベントをさがす年れい
@@ -32,7 +33,33 @@ export const turnOrder = (t, kids, date) => {
   return kids.map((_, j) => kids[(k + j) % n]);
 };
 
-const usual = (s, d, w) => (dow(d) === 0 || hol(d) ? '' : s.rota[w][dow(d)] || '');
+/* 予定がその日にあるか。何日も続くもの、毎週、毎年もここで決める */
+export const isOn = (e, d) => {
+  if (d < e.date || e.skip?.includes(d)) return false;
+  if (e.rep === 'w') return (num(d) - num(e.date)) % 7 === 0 && (!e.until || d <= e.until);
+  if (e.rep === 'y') return d.slice(5) === e.date.slice(5) || (e.date.slice(5) === '02-29' && d.slice(5) === '02-28' && add(d, 1).slice(5) === '03-01');
+  return d <= (e.end || e.date);
+};
+// つぎにある日。続いている途中の予定は、はじまりの日を返す
+export const nextOf = (e, day) => {
+  if (!e.rep) return (e.end || e.date) >= day ? e.date : '';
+  const from = e.date > day ? e.date : day;
+  if (e.rep === 'w') {
+    let d = add(from, (7 - ((num(from) - num(e.date)) % 7)) % 7);
+    for (let i = 0; i < 60 && (!e.until || d <= e.until); i++, d = add(d, 7)) if (isOn(e, d)) return d;
+    return '';
+  }
+  for (let i = 0; i < 366; i++) if (isOn(e, add(from, i))) return add(from, i);
+  return '';
+};
+export const coming = (s, day) =>
+  s.events.map((e) => ({ ...e, on: nextOf(e, day) })).filter((e) => e.on).sort((a, b) => (a.on + (a.time || '') < b.on + (b.time || '') ? -1 : 1));
+export const repText = (e) => (e.rep === 'w' ? '毎週' + W[dow(e.date)] + '曜' + (e.until ? '（' + md(e.until) + 'まで）' : '') : e.rep === 'y' ? '毎年' : e.end ? md(e.date) + 'から' + md(e.end) + 'まで' : '');
+// 冬休みなど、園や学校が休みの日
+export const restOf = (s, d, kid) => s.events.find((e) => e.off && (e.kid === 'all' || e.kid === kid) && isOn(e, d)) || null;
+export const restAll = (s, d) => s.kids.length > 0 && s.kids.every((k) => restOf(s, d, k.id));
+
+const usual = (s, d, w) => (dow(d) === 0 || hol(d) || restAll(s, d) ? '' : s.rota[w][dow(d)] || '');
 export const dutyOf = (s, d) => {
   const x = s.duty[d] || {};
   const live = (id) => (s.people.some((p) => p.id === id) ? id : '');
@@ -47,8 +74,8 @@ export const askOf = (s, d, w) => {
   return a && a.to === dutyOf(s, d)[w] ? a : null;
 };
 export const eventsOn = (s, d) =>
-  s.events.filter((e) => e.date === d).sort((a, b) => ((a.time || '') < (b.time || '') ? -1 : 1));
-export const bagOn = (s, d, kid) => s.bag.filter((b) => b.kid === kid && b.days.includes(dow(d)));
+  s.events.filter((e) => isOn(e, d)).sort((a, b) => ((a.time || '') < (b.time || '') ? -1 : 1));
+export const bagOn = (s, d, kid) => (restOf(s, d, kid) ? [] : s.bag.filter((b) => b.kid === kid && b.days.includes(dow(d))));
 
 export const askText = (s, d, w, again) => {
   const a = s.asks[d + '-' + w];
@@ -58,8 +85,10 @@ export const askText = (s, d, w, again) => {
   return (again ? '確認です。' + head + 'をお願いしています。よろしくお願いします。' : head + 'をお願いできますか？') + (a.memo ? '\n' + a.memo : '');
 };
 
-export const dayText = (s, d) => {
+export const skyText = (k) => [k.text || skyName(k.code), k.max != null && '最高' + k.max + '℃', k.min != null && '最低' + k.min + '℃', k.pop != null && '雨や雪' + k.pop + '%'].filter(Boolean).join(' ');
+export const dayText = (s, d, k) => {
   const l = [jp(d)];
+  if (k) l.push('天気：' + skyText(k));
   const o = dutyOf(s, d);
   for (const w of ['send', 'pick']) {
     if (o[w]) {
@@ -67,7 +96,7 @@ export const dayText = (s, d) => {
       l.push(DO[w] + '：' + personName(s, o[w]) + (a?.time ? ' ' + clock(a.time) : ''));
     }
   }
-  for (const e of eventsOn(s, d)) l.push('予定：' + (e.time ? clock(e.time) + ' ' : '') + e.name + (e.kid !== 'all' ? '（' + kidName(s, e.kid) + '）' : '') + (e.bring ? '　持ち物 ' + e.bring : ''));
+  for (const e of eventsOn(s, d)) l.push('予定：' + (e.time ? clock(e.time) + ' ' : '') + e.name + (e.kid !== 'all' ? '（' + kidName(s, e.kid) + '）' : '') + (e.off ? '　園・学校はお休み' : '') + (e.bring ? '　持ち物 ' + e.bring : ''));
   for (const k of s.kids) {
     const b = bagOn(s, d, k.id);
     if (b.length && !hol(d)) l.push(k.name + 'の持ち物：' + b.map((x) => x.name).join('、'));
@@ -86,13 +115,15 @@ const dutyLine = (s, d) => {
     })
     .join('、');
 };
-const eventLine = (s, d, bring) =>
-  eventsOn(s, d).map((e) => (e.time ? clock(e.time) + ' ' : '') + e.name + (bring && e.bring ? '（' + e.bring + '）' : '')).join('、');
+// お知らせを出す予定。予定ごとに決めてあればそれに、なければ全体の設定に合わせる。何日も続くものは初日だけ
+export const rings = (e, x, n) => (e.bell ? e.bell.includes(x) : x === 'eve' ? n.eveOn : x === 'morn' ? n.mornOn : false);
+const eventLine = (s, d, x, bring) =>
+  eventsOn(s, d).filter((e) => (e.rep || e.date === d) && rings(e, x, s.note)).map((e) => (e.time ? clock(e.time) + ' ' : '') + e.name + (bring && e.bring ? '（' + e.bring + '）' : '')).join('、');
 
 /* これから出すお知らせを全部ならべる。1日ぶんは1通にまとめる。
    iPhoneが予約できるのは64通までなので、近いものから60通だけにする */
 export const DAYS = 28;
-export function plan(s, now = new Date()) {
+export function plan(s, now = new Date(), sky = null) {
   const n = s.note;
   const out = [];
   if (!n.on) return out;
@@ -101,14 +132,24 @@ export function plan(s, now = new Date()) {
   for (let i = 0; i < DAYS; i++) {
     const d = add(base, i);
     const duty = dutyLine(s, d);
-    if (n.eveOn) {
-      const lines = [eventLine(s, d, true), duty, kidsBag(s, d).join('、')];
-      const body = [lines[0], lines[1], lines[2] && '持ち物：' + lines[2]].filter(Boolean).join('\n');
-      if (body) out.push({ at: at(add(d, -1), n.eve), title: 'あした ' + md(d) + ' のこと', body, d });
+    // 天気は、出す時刻から見て新しい予報（20時間以内）があるときだけ添える
+    const air = (t) => {
+      const k = skyOn(sky, d), old = k ? t - new Date(sky.at) : 0;
+      return k && old >= 0 && old <= 20 * 36e5 ? '天気：' + (k.text || skyName(k.code)) + (k.pop != null ? ' ' + k.pop + '%' : '') + '（' + +sky.at.slice(11, 13) + '時の予報）' : '';
+    };
+    const bags = n.eveOn ? kidsBag(s, d).join('、') : '';
+    const eve = [eventLine(s, d, 'eve', true), n.eveOn && duty, bags && '持ち物：' + bags].filter(Boolean);
+    if (eve.length) {
+      const t = at(add(d, -1), n.eve);
+      out.push({ at: t, title: 'あした ' + md(d) + ' のこと', body: [...eve, air(t)].filter(Boolean).join('\n'), d });
     }
-    if (n.mornOn) {
-      const body = [eventLine(s, d, false), duty].filter(Boolean).join('\n');
-      if (body) out.push({ at: at(d, n.morn), title: 'きょう ' + md(d) + ' のこと', body, d });
+    const morn = [eventLine(s, d, 'morn', false), n.mornOn && duty].filter(Boolean);
+    if (morn.length) {
+      const t = at(d, n.morn);
+      out.push({ at: t, title: 'きょう ' + md(d) + ' のこと', body: [...morn, air(t)].filter(Boolean).join('\n'), d });
+    }
+    for (const e of eventsOn(s, d)) {
+      if (e.time && (e.rep || e.date === d) && rings(e, 'hour', n)) out.push({ at: new Date(at(d, e.time).getTime() - 36e5), title: 'まもなく ' + e.name, body: clock(e.time) + 'から' + (e.kid === 'all' ? '' : '　' + kidName(s, e.kid)) + (e.bring ? '\n持ち物：' + e.bring : ''), d });
     }
     if (n.before) {
       for (const w of ['send', 'pick']) {
@@ -131,7 +172,16 @@ export function tidy(x) {
   s.people = arr(o.people).filter((p) => p.id && p.name);
   s.turns = arr(o.turns).filter((t) => t.id && t.name && t.date);
   s.bag = arr(o.bag).filter((b) => b.id && b.name && Array.isArray(b.days)).map((b) => ({ ...b, done: Array.isArray(b.done) ? b.done : [] }));
-  s.events = arr(o.events).filter((e) => e.id && e.name && /^\d{4}-\d\d-\d\d$/.test(e.date));
+  const ok = (d) => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && !isNaN(num(d)) && add(d, 0) === d;
+  s.events = arr(o.events).filter((e) => e.id && e.name && ok(e.date)).map((e) => {
+    const x = { ...e, name: String(e.name), kid: e.kid || 'all', bring: String(e.bring || ''), time: /^([01]\d|2[0-3]):[0-5]\d$/.test(e.time) ? e.time : '', rep: e.rep === 'w' || e.rep === 'y' ? e.rep : '' };
+    x.end = !x.rep && ok(e.end) && e.end > e.date ? e.end : '';
+    x.until = x.rep === 'w' && ok(e.until) && e.until >= e.date ? e.until : '';
+    x.skip = Array.isArray(e.skip) ? e.skip.filter(ok) : [];
+    x.off = !!e.off;
+    x.bell = Array.isArray(e.bell) ? e.bell.filter((b) => ['eve', 'morn', 'hour'].includes(b)) : null;
+    return x;
+  });
   s.rota = { send: { ...(o.rota?.send || {}) }, pick: { ...(o.rota?.pick || {}) } };
   s.duty = { ...(o.duty || {}) };
   s.asks = { ...(o.asks || {}) };
@@ -148,5 +198,64 @@ export function sweep(s, t = today()) {
   for (const k of Object.keys(s.asks)) if (k.slice(0, 10) < old) delete s.asks[k];
   for (const b of s.bag) b.done = b.done.filter((d) => d >= add(t, -7));
   return s;
+}
+
+/* 家族に渡す・控えをとる。内容をひとつの文にする。お知らせの設定と、チェックの印は入れない */
+const MARK = 'UCHINOKO:';
+export function pack(s, t = today()) {
+  const from = add(t, -60);
+  const thin = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v && !(Array.isArray(v) && !v.length)));
+  const late = (o, n) => Object.fromEntries(Object.entries(o).filter(([k]) => k.slice(0, 10) >= add(t, n)));
+  const o = {
+    v: 1, at: t, kids: s.kids, people: s.people, turns: s.turns, rota: s.rota, area: s.area, ages: s.ages,
+    bag: s.bag.map(({ done, ...b }) => b),
+    duty: late(s.duty, 0), asks: late(s.asks, 0),
+    events: s.events.filter((e) => e.rep || (e.end || e.date) >= from).map(({ ready, bell, ...e }) => thin(e)),
+  };
+  return 'うちの子ノートの内容です（' + md(t) + '）。\nアプリの「せってい」の「受けとる」を押して、この文を全部貼りつけてください。\n' + MARK + JSON.stringify(o);
+}
+export function unpack(text) {
+  const t = String(text || '');
+  const i = t.indexOf(MARK);
+  if (i < 0) return null;
+  try {
+    const x = JSON.parse(t.slice(t.indexOf('{', i), t.lastIndexOf('}') + 1));
+    const s = tidy(x);
+    return s.kids.length ? { ...s, at: x.at } : null;
+  } catch {
+    return null;
+  }
+}
+// 今ある内容は変えずに、足りないものだけ足す。人は名前で見分ける
+export function mix(s, x) {
+  const kid = { all: 'all' }, man = { '': '' };
+  for (const k of x.kids) {
+    const same = s.kids.find((y) => y.name === k.name);
+    const id = same?.id || ['k1', 'k2', 'k3', 'k4'].find((i) => !s.kids.some((y) => y.id === i));
+    if (!same && id) s.kids.push({ ...k, id });
+    kid[k.id] = id || '';
+  }
+  for (const p of x.people) {
+    const same = s.people.find((y) => y.name === p.name);
+    const id = same?.id || (s.people.some((y) => y.id === p.id) ? 'p' + uid() : p.id);
+    if (!same) s.people.push({ ...p, id });
+    man[p.id] = id;
+  }
+  let n = 0;
+  for (const e of x.events) {
+    if (s.events.some((y) => y.id === e.id || (y.date === e.date && y.name === e.name))) continue;
+    s.events.push({ ...e, kid: kid[e.kid] || 'all', ready: false });
+    n++;
+  }
+  for (const b of x.bag) {
+    const k = kid[b.kid];
+    if (!k || k === 'all' || s.bag.some((y) => y.name === b.name && y.kid === k)) continue;
+    s.bag.push({ ...b, id: s.bag.some((y) => y.id === b.id) ? uid() + n : b.id, kid: k, done: [] });
+    n++;
+  }
+  for (const t of x.turns) if (!s.turns.some((y) => y.name === t.name)) { s.turns.push({ ...t, id: uid() + n, first: kid[t.first] || s.kids[0].id }); n++; }
+  for (const w of ['send', 'pick']) for (const [i, p] of Object.entries(x.rota[w])) if (!s.rota[w][i] && man[p]) { s.rota[w][i] = man[p]; n++; }
+  if (!s.area && x.area) s.area = x.area;
+  return n;
 }
 export { uid };

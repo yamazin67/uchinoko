@@ -4,13 +4,13 @@ import { Band, Btn, Chips, Field, Pick, Row, Sheet, T, useC } from './ui';
 import { Face } from './faces';
 import { useStore } from './store';
 import { EMPTY, personName } from './model';
-import { ask } from './forms';
+import { ask, give, keep } from './forms';
 import { allow, allowed, trial } from './notify';
 import { prefName } from './sky';
 import { W, clock } from './dates';
 
 export function Settings({ open, wide, top }) {
-  const { s, set } = useStore();
+  const { s, set, say } = useStore();
   const c = useC();
   const [no, setNo] = useState(false);
   useEffect(() => {
@@ -48,10 +48,20 @@ export function Settings({ open, wide, top }) {
         </Band>
       ) : null}
       <Band tone="soft" wide={wide}>
+        <T k="h2" accessibilityRole="header">家族に渡す・控えをとる</T>
+        <T>今の内容を文にして、LINEなどで家族に送れます。受けとった人は、アプリの「受けとる」に貼りつけると、同じ内容になります。</T>
+        <Row>
+          <Btn title="送る" label="今の内容を家族に送る" onPress={() => give(s)} />
+          <Btn title="コピーする" label="今の内容をコピーする" onPress={() => keep(s).then(() => say('コピーしました。メモなどに貼って残せます'), () => say('コピーできませんでした'))} />
+          <Btn title="受けとる" onPress={() => open({ k: 'get' })} />
+        </Row>
+        <T k="sub">お子さんの名前も入っています。家族だけに送ってください。あとから変えた所は、もういちど送ると伝わります。</T>
+      </Band>
+      <Band wide={wide}>
         <T k="h2" accessibilityRole="header">データについて</T>
-        <T>入れた内容は、この端末の中だけに保存します。集めたりしません。広告もありません。</T>
+        <T>入れた内容は、この端末の中だけに保存します。自分で送らないかぎり、外には出ません。広告もありません。</T>
         <T k="sub">天気は、気象庁のホームページから受け取ります。位置情報は、今いる市区町村を調べるときだけ使い、保存するのは市区町村の名前だけです。</T>
-        <T k="sub">いまは、ほかのスマホと内容を合わせることはできません。アプリを消すと、内容も消えます。</T>
+        <T k="sub">アプリを消すと、内容も消えます。機種を変える前に、控えをとってください。</T>
         <Row><Btn kind="danger" title="入れた内容を全部消す" onPress={() => ask('全部消しますか？', '名前、予定、持ち物、送り迎えがすべて消えます。もとにもどせません。', '全部消す', () => set((d) => { for (const k of Object.keys(d)) delete d[k]; Object.assign(d, JSON.parse(JSON.stringify(EMPTY))); }))} /></Row>
       </Band>
     </>

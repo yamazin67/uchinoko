@@ -23,7 +23,7 @@ export function Store({ children }) {
   const timer = useRef(null);
   const [sky, setSky] = useState(null);
   const [skyBad, setSkyBad] = useState(false);
-  const air = useRef({ got: 0, code: '', busy: false, trip: 0 });
+  const air = useRef({ got: 0, code: '', busy: false, again: false, trip: 0, sky: null });
 
   const say = useCallback((text, back) => setMsg({ text, back, n: Date.now() }), []);
   const put = useCallback((x) => {
@@ -32,7 +32,7 @@ export function Store({ children }) {
     // 書きこみは1つずつ順番に行う
     chain.current = chain.current.then(() => AsyncStorage.setItem(KEY, JSON.stringify(x))).catch(() => setMsg({ text: '保存できませんでした。端末の空き容量を確認してください', n: Date.now() }));
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => book(x).catch(() => {}), 600);
+    timer.current = setTimeout(() => book(x, air.current.sky).catch(() => {}), 600);
   }, []);
   // set(d => { d.turns.push(...) }, 'メッセージ', もどせるようにするか)
   const set = useCallback((fn, text, undo) => {
@@ -41,13 +41,15 @@ export function Store({ children }) {
     fn(d);
     put(d);
     if (text) say(text, undo ? () => put(old) : null);
+    else setMsg((m) => (m?.back ? null : m)); // ほかを変えたあとに「もどす」で巻きもどらないように
   }, [put, say]);
 
   /* 天気は、ひらいたときに30分より古ければ取りなおす。電波がないときは前の予報を出す */
   const look = useCallback(async (force) => {
     const x = air.current;
     const s0 = now.current;
-    if (!s0 || x.busy) return;
+    if (!s0) return;
+    if (x.busy) { x.again = true; return; } // 取っている途中で地域が変わったら、終わってからもう一度
     x.busy = true;
     try {
       if (s0.follow && (force || Date.now() - x.trip > FRESH)) {
@@ -61,18 +63,22 @@ export function Store({ children }) {
         }
       }
       const area = now.current.area;
-      if (!area) return setSky(null);
-      if (x.code !== area.code) { x.code = area.code; x.got = 0; setSky((k) => (k?.code === area.code ? k : null)); }
+      if (!area) { x.sky = null; return setSky(null); }
+      if (x.code !== area.code) { Object.assign(x, { code: area.code, got: 0, sky: null }); setSky(null); setSkyBad(false); }
       if (!force && Date.now() - x.got < FRESH) return;
       const k = await loadSky(area);
+      if (now.current.area?.code !== area.code) return; // 待っている間に地域が変わった
       x.got = Date.now();
+      x.sky = k;
       setSky(k);
       setSkyBad(false);
+      book(now.current, k).catch(() => {});
       AsyncStorage.setItem(SKY, JSON.stringify({ got: x.got, sky: k })).catch(() => {});
     } catch {
       setSkyBad(true);
     } finally {
       x.busy = false;
+      if (x.again) { x.again = false; setTimeout(look, 0); }
     }
   }, [set]);
   useEffect(() => { if (s) look(); }, [s?.area?.code, s?.follow, !!s, look]);
@@ -84,10 +90,10 @@ export function Store({ children }) {
         raw = await AsyncStorage.getItem(KEY);
         const x = sweep(tidy(raw ? JSON.parse(raw) : EMPTY));
         const old = x.area && JSON.parse((await AsyncStorage.getItem(SKY).catch(() => null)) || 'null');
-        if (old?.sky?.code === x.area?.code && Array.isArray(old?.sky?.days)) { Object.assign(air.current, { got: old.got, code: x.area.code }); setSky(old.sky); }
+        if (old?.sky?.code === x.area?.code && Array.isArray(old?.sky?.days)) { Object.assign(air.current, { got: old.got, code: x.area.code, sky: old.sky }); setSky(old.sky); }
         now.current = x;
         setS(x);
-        book(x).catch(() => {});
+        book(x, air.current.sky).catch(() => {});
       } catch {
         // 読めなかった内容は捨てずに残しておく
         if (raw) AsyncStorage.setItem(KEY + '-broken', raw).catch(() => {});
@@ -100,7 +106,7 @@ export function Store({ children }) {
     const a = AppState.addEventListener('change', (st) => {
       if (st !== 'active') return;
       roll();
-      if (now.current) book(now.current).catch(() => {});
+      if (now.current) book(now.current, air.current.sky).catch(() => {});
       look();
     });
     return () => { clearInterval(t); a.remove(); };

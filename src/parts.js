@@ -3,13 +3,13 @@ import { StyleSheet, View } from 'react-native';
 import { Btn, Row, T, useC } from './ui';
 import { Face, SkyIcon } from './faces';
 import { skyKinds, skyName } from './sky';
-import { ST, WHAT, askOf, dutyOf, kidName, personName } from './model';
+import { ST, WHAT, askOf, dutyOf, kidName, personName, repText, restAll } from './model';
 import { W, clock, dow, hol, md } from './dates';
 
 // 送りと迎えを横にならべる。担当を決めていない家や、土日祝では出さない
 export const hasDuty = (s, d) => {
   const o = dutyOf(s, d);
-  return !!(o.send || o.pick || s.duty[d]) || (!hol(d) && dow(d) !== 0 && dow(d) !== 6 && Object.values({ ...s.rota.send, ...s.rota.pick }).some(Boolean));
+  return !!(o.send || o.pick || s.duty[d]) || (!restAll(s, d) && !hol(d) && dow(d) !== 0 && dow(d) !== 6 && Object.values({ ...s.rota.send, ...s.rota.pick }).some(Boolean));
 };
 export function Duty({ s, date, open, onSoft }) {
   const c = useC();
@@ -30,7 +30,8 @@ export function Duty({ s, date, open, onSoft }) {
     </View>
   );
 }
-export function EventRow({ s, e, open, same }) {
+// on は、くり返す予定の「その日」
+export function EventRow({ s, e, open, same, on = e.on || e.date }) {
   const c = useC();
   const kids = e.kid === 'all' ? s.kids : s.kids.filter((k) => k.id === e.kid);
   return (
@@ -38,14 +39,15 @@ export function EventRow({ s, e, open, same }) {
       {same ? (
         <View style={{ flexDirection: 'row' }}>{kids.map((k, i) => <View key={k.id} style={i ? { marginLeft: -12 } : null}><Face kid={k} size={38} /></View>)}</View>
       ) : (
-        <View style={{ width: 58, alignItems: 'center' }}><T style={{ fontSize: 21, lineHeight: 26, fontWeight: '900' }}>{md(e.date)}</T><T style={{ fontSize: 13, lineHeight: 18, fontWeight: '700' }}>{W[dow(e.date)]}曜日</T></View>
+        <View style={{ width: 58, alignItems: 'center' }}><T style={{ fontSize: 21, lineHeight: 26, fontWeight: '900' }}>{md(on)}</T><T style={{ fontSize: 13, lineHeight: 18, fontWeight: '700' }}>{W[dow(on)]}曜日</T></View>
       )}
       <View style={{ flex: 1 }}>
         <T k="h3">{e.name}</T>
-        <T k="sub">{kidName(s, e.kid) + (e.time ? '　' + clock(e.time) + 'から' : '')}</T>
+        <T k="sub">{[kidName(s, e.kid), e.time && clock(e.time) + 'から', repText(e)].filter(Boolean).join('　')}</T>
+        {e.off ? <T k="sub" style={{ fontWeight: '700' }}>園・学校はお休み</T> : null}
         {e.bring ? <T k="sub">持ち物：{e.bring}</T> : null}
       </View>
-      <Btn small title="なおす" label={e.name + 'をなおす'} onPress={() => open({ k: 'event', id: e.id })} />
+      <Btn small title="なおす" label={e.name + 'をなおす'} onPress={() => open({ k: 'event', id: e.id, date: on })} />
     </View>
   );
 }

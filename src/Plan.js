@@ -3,16 +3,16 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Band, Btn, Row, T, useC } from './ui';
 import { COL } from './faces';
 import { useStore } from './store';
-import { eventsOn } from './model';
+import { coming, eventsOn, restAll } from './model';
 import { Duty, EventRow, SkyLine, hasDuty } from './parts';
 import { skyOn } from './sky';
 import { W, add, dow, hol, jp } from './dates';
 
-export function Plan({ open, wide, top }) {
+export function Plan({ open, wide, top, spot }) {
   const { s, day, sky } = useStore();
   const c = useC();
-  const [off, setOff] = useState(0);
-  const [sel, setSel] = useState('');
+  const [off, setOff] = useState(spot ? (+spot.slice(0, 4) - +day.slice(0, 4)) * 12 + (+spot.slice(5, 7) - +day.slice(5, 7)) : 0);
+  const [sel, setSel] = useState(spot || '');
   const [all, setAll] = useState(false);
   const y0 = +day.slice(0, 4), m0 = +day.slice(5, 7) - 1 + off;
   const y = y0 + Math.floor(m0 / 12), m = ((m0 % 12) + 12) % 12;
@@ -22,7 +22,7 @@ export function Plan({ open, wide, top }) {
   while (cells.length % 7) cells.push(null);
   const pick = sel || (off ? first : day);
   const ev = eventsOn(s, pick);
-  const later = s.events.filter((e) => e.date >= day).sort((a, b) => (a.date + (a.time || '') < b.date + (b.time || '') ? -1 : 1));
+  const later = coming(s, day);
   const mx = all ? 999 : 8;
   const past = pick < day;
 
@@ -39,7 +39,7 @@ export function Plan({ open, wide, top }) {
           <View key={r} style={{ flexDirection: 'row', gap: 3, marginTop: 3 }}>
             {cells.slice(r * 7, r * 7 + 7).map((d, i) => {
               if (!d) return <View key={i} style={S.cell} />;
-              const l = eventsOn(s, d), on = d === pick, red = i === 0 || hol(d);
+              const l = eventsOn(s, d), on = d === pick, red = i === 0 || hol(d) || restAll(s, d);
               return (
                 <Pressable key={d} onPress={() => setSel(d)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={jp(d) + (hol(d) ? ' ' + hol(d) : '') + (l.length ? ' 予定' + l.length + '件' : '')} style={[S.cell, { backgroundColor: on ? c.btn : c.soft, opacity: d < day && !on ? 0.55 : 1 }]}>
                   <Text maxFontSizeMultiplier={1.2} style={{ fontWeight: '700', fontSize: 15, color: on ? c.btnInk : red ? c.red : c.ink, textDecorationLine: d === day ? 'underline' : 'none' }}>{+d.slice(8)}</Text>
@@ -61,7 +61,7 @@ export function Plan({ open, wide, top }) {
     <Band tone="soft" wide={wide}>
       <T k="h2" accessibilityRole="header">{jp(pick) + (hol(pick) ? '　' + hol(pick) : '')}</T>
       {!past && skyOn(sky, pick) ? <SkyLine d={skyOn(sky, pick)} /> : null}
-      {ev.length ? <View>{ev.map((e) => <EventRow key={e.id} s={s} e={e} open={open} same />)}</View> : <T k="sub">この日の予定はありません</T>}
+      {ev.length ? <View>{ev.map((e) => <EventRow key={e.id} s={s} e={e} on={pick} open={open} same />)}</View> : <T k="sub">この日の予定はありません</T>}
       {hasDuty(s, pick) ? <Duty s={s} date={pick} open={open} onSoft /> : null}
       {past ? null : <Row><Btn title="この日に予定を入れる" onPress={() => open({ k: 'event', date: pick })} />{s.people.length ? <Btn title="お迎えをお願いする" onPress={() => open({ k: 'duty', date: pick, what: 'pick' })} /> : null}</Row>}
     </Band>
