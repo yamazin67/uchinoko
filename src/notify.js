@@ -33,7 +33,7 @@ export async function book(state, sky) {
       const { state: s, sky: k } = last;
       last = null;
       await Notifications.cancelAllScheduledNotificationsAsync();
-      if (!s.note.on || !(await allowed())) continue;
+      if (!(await allowed())) continue;
       if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('default', { name: 'お知らせ', importance: Notifications.AndroidImportance.HIGH });
       for (const x of plan(s, new Date(), k)) {
         if (last) break;

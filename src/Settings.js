@@ -5,6 +5,8 @@ import { Face } from './faces';
 import { useStore } from './store';
 import { EMPTY, personName } from './model';
 import { sumText } from './Care';
+import { ShareBand } from './Together';
+import { ready } from './box';
 import { nextUp } from './call';
 import { ask, give, keep } from './forms';
 import { allow, allowed, trial } from './notify';
@@ -25,6 +27,7 @@ export function Settings({ open, wide, top }) {
   const rota = [1, 2, 3, 4, 5, 6].filter((i) => s.rota.send[i] || s.rota.pick[i]);
   const left = (
     <>
+      <ShareBand open={open} wide={wide} tone={wide ? 'bg' : 'soft'} />
       <Band wide={wide}>
         <T k="h2" accessibilityRole="header">お知らせ</T>
         {no ? <><T style={{ color: c.red, fontWeight: '700' }}>iPhoneの設定で、このアプリの通知が止まっています。</T><Row><Btn kind="main" title="設定をひらく" onPress={() => Linking.openSettings()} /></Row></> : null}
@@ -56,8 +59,8 @@ export function Settings({ open, wide, top }) {
         </Band>
       ) : null}
       <Band tone="soft" wide={wide}>
-        <T k="h2" accessibilityRole="header">家族に渡す・控えをとる</T>
-        <T>今の内容を文にして、LINEなどで家族に送れます。受けとった人は、アプリの「受けとる」に貼りつけると、同じ内容になります。</T>
+        <T k="h2" accessibilityRole="header">{ready ? '控えをとる' : '家族に渡す・控えをとる'}</T>
+        <T>{ready ? '今の内容を文にして残せます。スマホを変えたときや、つないでいない家族に渡すときは、「受けとる」に貼りつけると同じ内容になります。' : '今の内容を文にして、LINEなどで家族に送れます。受けとった人は、アプリの「受けとる」に貼りつけると、同じ内容になります。'}</T>
         <Row>
           <Btn title="送る" label="今の内容を家族に送る" onPress={() => give(s)} />
           <Btn title="コピーする" label="今の内容をコピーする" onPress={() => keep(s).then(() => say('コピーしました。メモなどに貼って残せます'), () => say('コピーできませんでした'))} />
@@ -67,10 +70,10 @@ export function Settings({ open, wide, top }) {
       </Band>
       <Band wide={wide}>
         <T k="h2" accessibilityRole="header">データについて</T>
-        <T>入れた内容は、この端末の中だけに保存します。自分で送らないかぎり、外には出ません。広告もありません。</T>
+        <T>{s.share ? '入れた内容は、この端末と、つないだ家族の端末に保存します。預け先には、鍵をかけたものだけを置きます。中身を読めるのは家族だけです。広告もありません。' : '入れた内容は、この端末の中だけに保存します。自分で送ったり、つないだりしないかぎり、外には出ません。広告もありません。'}</T>
         <T k="sub">天気は、気象庁のホームページから受け取ります。位置情報は、今いる市区町村を調べるときだけ使い、保存するのは市区町村の名前だけです。</T>
         <T k="sub">アプリを消すと、内容も消えます。機種を変える前に、控えをとってください。</T>
-        <Row><Btn kind="danger" title="入れた内容を全部消す" onPress={() => ask('全部消しますか？', '名前、予定、持ち物、送り迎え、体調の記録がすべて消えます。もとにもどせません。', '全部消す', () => set((d) => { for (const k of Object.keys(d)) delete d[k]; Object.assign(d, JSON.parse(JSON.stringify(EMPTY))); }))} /></Row>
+        <Row><Btn kind="danger" title="入れた内容を全部消す" onPress={() => ask('全部消しますか？', '名前、予定、持ち物、送り迎え、体調の記録がすべて消えます。もとにもどせません。' + (s.share ? 'つながっている家族のスマホには残ります。' : ''), '全部消す', () => set((d) => { for (const k of Object.keys(d)) delete d[k]; Object.assign(d, JSON.parse(JSON.stringify(EMPTY))); }))} /></Row>
       </Band>
     </>
   );

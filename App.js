@@ -10,15 +10,19 @@ import { Plan } from './src/Plan';
 import { AreaForm, Out } from './src/Out';
 import { BellForm, Settings } from './src/Settings';
 import { BookForm, CallForm, DocForm, IllForm, LogForm, SayForm } from './src/Care';
+import { JoinForm, KeyForm, ShareForm, StopForm } from './src/Together';
+import { WatchForm } from './src/Watch';
+import { ready } from './src/box';
 import { AiForm, BagForm, DutyForm, EventForm, Family, GetForm, RotaForm, TurnForm } from './src/forms';
 import { onOpen } from './src/notify';
 import { add, today } from './src/dates';
 
 const TABS = [['today', 'きょう', Today], ['plan', 'よてい', Plan], ['out', 'おでかけ', Out], ['set', 'せってい', Settings]];
-const FORMS = { ai: AiForm, area: AreaForm, family: Family, turn: TurnForm, bag: BagForm, event: EventForm, get: GetForm, rota: RotaForm, duty: DutyForm, bell: BellForm, call: CallForm, log: LogForm, ill: IllForm, say: SayForm, doc: DocForm, book: BookForm };
+const FORMS = { ai: AiForm, area: AreaForm, family: Family, turn: TurnForm, bag: BagForm, event: EventForm, get: GetForm, rota: RotaForm, duty: DutyForm, bell: BellForm, call: CallForm, log: LogForm, ill: IllForm, say: SayForm, doc: DocForm, book: BookForm, share: ShareForm, key: KeyForm, join: JoinForm, stop: StopForm, watch: WatchForm };
 
-export default function App() {
-  return <SafeAreaProvider><Store><Main /></Store></SafeAreaProvider>;
+// name は、見本で2台のスマホを並べるときだけ使う（保存する場所を分ける）
+export default function App({ name }) {
+  return <SafeAreaProvider><Store name={name}><Main /></Store></SafeAreaProvider>;
 }
 
 function Main() {
@@ -36,7 +40,7 @@ function Main() {
   const [form, setForm] = useState(null);
   if (!s) return <View style={[X.full, { backgroundColor: c.sun, alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={c.ink} /></View>;
   const Form = form && FORMS[form.k];
-  const sheet = Form ? <Form {...form} key={JSON.stringify(form)} first={!s.kids.length} toTop={() => setSpot((x) => ({ n: x.n + 1 }))} onClose={() => setForm(null)} /> : null;
+  const sheet = Form ? <Form {...form} key={JSON.stringify(form)} first={!s.kids.length} open={setForm} toTop={() => setSpot((x) => ({ n: x.n + 1 }))} onClose={() => setForm(null)} /> : null;
   if (!s.kids.length)
     return (
       <ScrollView style={{ backgroundColor: c.sun }} contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 26, gap: 18 }}>
@@ -45,7 +49,8 @@ function Main() {
         <T k="h1" accessibilityRole="header" style={{ textAlign: 'center' }}>うちの子ノート</T>
         <T style={{ textAlign: 'center', maxWidth: 340 }}>だれが先か、送り迎え、あしたの持ち物。{'\n'}毎日のことを、ひとつにまとめます。</T>
         <Btn kind="main" title="なまえを入れて はじめる" onPress={() => setForm({ k: 'family' })} />
-        <Btn title="家族から受けとる" onPress={() => setForm({ k: 'get' })} style={{ backgroundColor: c.card }} />
+        {ready ? <Btn title="家族の鍵を受けとって入る" onPress={() => setForm({ k: 'join' })} style={{ backgroundColor: c.card }} /> : null}
+        <Btn title={ready ? '控えからもどす' : '家族から受けとる'} onPress={() => setForm({ k: 'get' })} style={{ backgroundColor: c.card }} />
         {sheet}
       </ScrollView>
     );

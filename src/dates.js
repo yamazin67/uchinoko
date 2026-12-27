@@ -19,7 +19,9 @@ export const at = (s, t) => {
   return new Date(y, m - 1, d, h, n, 0, 0);
 };
 export const clock = (t) => +t.slice(0, 2) + ':' + t.slice(3, 5);
-export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+// 作った順にならぶ番号。同じ瞬間に作ったものも、作った順になる
+let seq = 0;
+export const uid = () => Date.now().toString(36) + (seq = (seq + 1) % 1296).toString(36).padStart(2, '0') + Math.random().toString(36).slice(2, 6);
 
 // 日本の祝日（いまの法律の決まりから計算）
 const HOL = {};

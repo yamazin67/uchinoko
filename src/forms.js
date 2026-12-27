@@ -92,25 +92,29 @@ export function TurnForm({ id, onClose }) {
 }
 
 /* 毎週の持ち物 */
+const BAGS = ['すいとう', '着替え', 'コップ', 'タオル', 'ハンカチ', 'おむつ', '連絡帳', 'お弁当', '上ばき', 'ぼうし', '体操着', 'ビニール袋'];
 export function BagForm({ id, onClose }) {
   const { s, set } = useStore();
   const b = s.bag.find((x) => x.id === id);
   const [name, setName] = useState(b?.name || '');
   const [kids, setKids] = useState(b ? [b.kid] : s.kids.map((k) => k.id));
   const [days, setDays] = useState(b?.days || [1, 2, 3, 4, 5]);
+  const [many, setMany] = useState([]);
   const [err, setErr] = useState({});
   const save = () => {
-    const e = { name: name.trim() ? '' : '持ち物の名前を入れてください', kids: kids.length ? '' : 'だれの持ち物か選んでください', days: days.length ? '' : '曜日を選んでください' };
+    const l = [...new Set([...many, name.trim()].filter(Boolean))];
+    const e = { name: l.length ? '' : b ? '持ち物の名前を入れてください' : '持ち物を選ぶか、名前を入れてください', kids: kids.length ? '' : 'だれの持ち物か選んでください', days: days.length ? '' : '曜日を選んでください' };
     if (e.name || e.kids || e.days) return setErr(e);
     set((d) => {
       if (b) Object.assign(d.bag.find((x) => x.id === id), { name: name.trim(), kid: kids[0], days });
-      else kids.forEach((kid, i) => d.bag.push({ id: uid() + i, name: name.trim(), kid, days, done: [] }));
-    });
+      else kids.forEach((kid) => l.forEach((x) => { if (!d.bag.some((y) => y.kid === kid && y.name === x)) d.bag.push({ id: uid(), name: x, kid, days, done: [] }); }));
+    }, b || l.length < 2 ? '' : l.length + 'つの持ち物を入れました');
     onClose();
   };
   return (
     <Sheet open title={b ? '持ち物をなおす' : '持ち物をふやす'} onClose={onClose} onSave={save} foot={b ? <Kill title="この持ち物を消す" onPress={() => { onClose(); set((d) => { d.bag = d.bag.filter((x) => x.id !== id); }, b.name + 'を消しました', true); }} /> : null}>
-      <Field label="持ち物" error={err.name}><Input value={name} onChangeText={(x) => { setErr({}); setName(x); }} placeholder="すいとう" maxLength={24} accessibilityLabel="持ち物" /></Field>
+      {b ? null : <Field label="よくある持ち物（いくつでも）"><Chips multi value={many} onChange={(x) => { setErr({}); setMany(x); }} items={BAGS.map((x) => [x, x])} /></Field>}
+      <Field label={b ? '持ち物' : 'ほかの持ち物'} error={err.name}><Input value={name} onChangeText={(x) => { setErr({}); setName(x); }} placeholder={b ? 'すいとう' : 'お昼寝ふとん'} maxLength={24} accessibilityLabel="持ち物" /></Field>
       <Field label="だれの？" error={err.kids}><Chips multi={!b} value={b ? kids[0] : kids} onChange={(v) => { setErr({}); setKids(b ? [v] : v); }} items={kidItems(s)} /></Field>
       <Field label="何曜日？" error={err.days}><Chips multi value={days} onChange={(v) => { setErr({}); setDays([...v].sort()); }} items={[1, 2, 3, 4, 5, 6, 0].map((i) => [i, W[i]])} /></Field>
     </Sheet>
@@ -118,6 +122,7 @@ export function BagForm({ id, onClose }) {
 }
 
 /* 予定 */
+const EVENTS = ['遠足', '参観日', '発表会', '運動会', '健診', '予防接種', '歯医者', '習い事', 'お休み', '誕生日'];
 export function EventForm({ id, date, onClose }) {
   const { s, set, day } = useStore();
   const e = s.events.find((x) => x.id === id);
@@ -131,6 +136,12 @@ export function EventForm({ id, date, onClose }) {
   const [mine, setMine] = useState(!!e?.bell); // この予定だけ、全体の設定と変えたか
   const up = (x) => { setErr({}); setV({ ...v, ...x }); };
   const turn = (k) => { setKind(k); up({ rep: k === 'w' || k === 'y' ? k : '', end: k === 'span' ? (v.end > v.date ? v.end : add(v.date, 1)) : '', until: k === 'w' ? v.until : '' }); };
+  // よくある予定は、名前といっしょに、くり返しや休みも合わせる
+  const quick = (name) => {
+    const k = name === '誕生日' ? 'y' : name === '習い事' ? 'w' : '';
+    setKind(k);
+    up({ name, rep: k, end: '', until: '', off: name === 'お休み' });
+  };
   const move = (x) => up({ date: x, end: kind === 'span' && v.end <= x ? add(x, 1) : v.end, until: v.until && v.until < x ? '' : v.until });
   const rang = bell.filter((x) => x !== 'hour' || v.time);
   const next = nextOf({ ...v, skip: [] }, day) || v.date;
@@ -158,7 +169,7 @@ export function EventForm({ id, date, onClose }) {
   const skip = () => { onClose(); set((d) => { const x = d.events.find((y) => y.id === id); x.skip = [...(x.skip || []), date]; }, jp(date) + 'の' + e.name + 'を休みにしました', true); };
   return (
     <Sheet open title={e ? '予定をなおす' : '予定を入れる'} onClose={onClose} onSave={save} foot={e ? <View style={{ gap: 10, alignItems: 'flex-start' }}>{e.rep === 'w' && date && isOn(e, date) ? <Btn title={jp(date) + 'だけ休みにする'} onPress={skip} /> : null}<Kill title={e.rep ? 'この予定を、これからも全部消す' : 'この予定を消す'} onPress={drop} /></View> : null}>
-      <Field label="予定" error={err.name}><Input value={v.name} onChangeText={(name) => up({ name })} placeholder="発表会" maxLength={40} accessibilityLabel="予定" /></Field>
+      <Field label="予定" error={err.name}><Input value={v.name} onChangeText={(name) => up({ name })} placeholder="発表会" maxLength={40} accessibilityLabel="予定" />{e || (v.name && !EVENTS.includes(v.name)) ? null : <Chips value={v.name} onChange={quick} items={EVENTS.map((x) => [x, x])} />}</Field>
       <Field label={kind ? 'はじまりの日' : '日付'}>
         <Pick mode="date" value={v.date} onChange={move} label="日付" />
         <Chips value={kind} onChange={turn} items={[['', '1日だけ'], ['span', '何日も'], ['w', '毎週'], ['y', '毎年']]} />
@@ -244,7 +255,7 @@ export function DutyForm({ date, what, onClose }) {
     <Sheet open title={jp(date) + 'の' + DO[what]} onClose={onClose} onSave={save} saveText={req && to ? '次へ' : '保存する'}>
       <Field label="だれが行く？"><Chips value={to} onChange={setTo} items={[...s.people.map((p) => [p.id, p.name]), ['', 'なし']]} /></Field>
       {to ? (
-        <Field label={personName(s, to) + 'に、メッセージでお願いする？'} note={req ? '「次へ」のあと、LINEやメッセージなどの送り先を選べます。前の日と当日、1時間前に、この端末へお知らせを出せます。' : ''}>
+        <Field label={personName(s, to) + 'に、メッセージでお願いする？'} note={req ? (s.share ? 'つながっている家族なら、アプリの中でも返事ができます。' : '') + '「次へ」のあと、LINEやメッセージなどの送り先を選べます。前の日と当日、1時間前に、この端末へお知らせを出せます。' : ''}>
           <Chips value={req ? 1 : 0} onChange={(v) => setReq(!!v)} items={[[0, 'しない'], [1, 'お願いする']]} />
         </Field>
       ) : null}
@@ -370,7 +381,7 @@ export function GetForm({ onClose, first }) {
   const save = () => {
     if (all) {
       const { at: _, ...x } = got;
-      set((d) => { const keep = { note: d.note, follow: d.follow }; Object.assign(d, x, keep); }, '受けとった内容にしました', !first);
+      set((d) => { const keep = { note: d.note, follow: d.follow, me: d.me, here: d.here, share: d.share, media: d.media, mlim: d.mlim }; Object.assign(d, x, keep); }, '受けとった内容にしました', !first);
     } else {
       const n = mix(tidy(JSON.parse(JSON.stringify(s))), got);
       if (n) set((d) => { mix(d, got); }, n + '件を足しました', true);
@@ -386,7 +397,7 @@ export function GetForm({ onClose, first }) {
           <T>{'予定 ' + got.events.length + '件、毎週の持ち物 ' + got.bag.length + '件' + (got.at ? '（' + jp(got.at) + 'の内容）' : '')}</T>
         </View>
         {first ? null : (
-          <Field label="どうやって受けとる？" note={all ? '今この端末に入っている名前、予定、持ち物、送り迎えは、受けとった内容に変わります。' : '今ある内容はそのまま残して、入っていない予定や持ち物だけを足します。'}>
+          <Field label="どうやって受けとる？" note={all ? '今この端末に入っている名前、予定、持ち物、送り迎えは、受けとった内容に変わります。' + (s.share ? 'つながっている家族のスマホも、同じように変わります。' : '') : '今ある内容はそのまま残して、入っていない予定や持ち物だけを足します。'}>
             <Chips value={all} onChange={setAll} items={[[0, '足りないものだけ足す'], [1, '全部入れかえる']]} />
           </Field>
         )}

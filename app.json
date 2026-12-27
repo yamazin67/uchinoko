@@ -28,6 +28,14 @@
         }
       ],
       [
+        "expo-camera",
+        {
+          "cameraPermission": "家族のスマホとつなぐとき、鍵のQRコードを読みます。",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
         "expo-location",
         {
           "locationWhenInUsePermission": "今いる市区町村を調べて、その地域の天気と子ども向けイベントを出します。",

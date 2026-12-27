@@ -1,6 +1,7 @@
 import { W, add, at, clock, dow, hol, isOn, jp, md, num, today, uid } from './dates';
 import { away, sickLines, sickOn, tidySick } from './call';
 import { skyName, skyOn } from './sky';
+import { tidyTv, tvBells } from './tv';
 
 export const EMPTY = {
   v: 1,
@@ -14,10 +15,16 @@ export const EMPTY = {
   events: [], // {id, name, date, time, kid, bring, ready} ＋ end:何日も続くときの最後の日 / rep:'w'毎週 'y'毎年 / until:毎週の終わり / skip:その日だけ休み / off:園や学校が休み / bell:この予定だけのお知らせ
   sick: [], // 急な熱・園からの呼び出し（call.js）
   team: [], // 呼び出しの番に入る人。空なら、はじめのふたり
+  media: [], // テレビ・タブレットの時間（tv.js）
+  mlim: 0, // 1日のめやす（分）。0は決めない
   area: null, // 住んでいる地域 {code, name, pref, …}。緯度と経度は持たない
   follow: false, // 出かけた先の天気に合わせる
   ages: [], // イベントをさがす年れい
   note: { on: false, eve: '20:00', eveOn: true, morn: '07:00', mornOn: true, before: true },
+  // ここから下は、この端末だけのこと
+  me: '', // このスマホを使う人
+  here: [], // この端末ではかり始めた、テレビの時間の番号
+  share: null, // 家族との共有 {code:鍵, rev:預け先の版, doc:項目の集まり, n:変えた回数, sent:送った所, at:最後にそろえた時刻}
 };
 
 export const WHAT = { send: '送り', pick: '迎え' };
@@ -122,8 +129,9 @@ const eventLine = (s, d, x, bring) =>
 export const DAYS = 28;
 export function plan(s, now = new Date(), sky = null) {
   const n = s.note;
-  const out = [];
-  if (!n.on) return out;
+  const out = tvBells(s, now.getTime());
+  const cut = (l) => l.filter((x) => x.at.getTime() > now.getTime() + 5000).sort((a, b) => a.at - b.at).slice(0, 60);
+  if (!n.on) return cut(out);
 
   const base = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((x) => String(x).padStart(2, '0')).join('-');
   for (let i = 0; i < DAYS; i++) {
@@ -157,7 +165,7 @@ export function plan(s, now = new Date(), sky = null) {
       }
     }
   }
-  return out.filter((x) => x.at.getTime() > now.getTime() + 5000).sort((a, b) => a.at - b.at).slice(0, 60);
+  return cut(out);
 }
 
 // 保存されていた内容を、今の形にそろえる。知らない項目や壊れた項目で止まらないようにする
@@ -181,6 +189,11 @@ export function tidy(x) {
   });
   s.sick = tidySick(o.sick, ok);
   s.team = Array.isArray(o.team) ? o.team : [];
+  s.media = tidyTv(o.media, ok);
+  s.mlim = +o.mlim > 0 ? +o.mlim : 0;
+  s.me = String(o.me || '');
+  s.here = Array.isArray(o.here) ? o.here : [];
+  s.share = o.share?.code && o.share.doc ? o.share : null;
   s.rota = { send: { ...(o.rota?.send || {}) }, pick: { ...(o.rota?.pick || {}) } };
   s.duty = { ...(o.duty || {}) };
   s.asks = { ...(o.asks || {}) };
@@ -196,6 +209,8 @@ export function sweep(s, t = today()) {
   for (const k of Object.keys(s.duty)) if (k < old) delete s.duty[k];
   for (const k of Object.keys(s.asks)) if (k.slice(0, 10) < old) delete s.asks[k];
   s.sick = s.sick.filter((c) => c.date >= add(t, -400)); // 番は4月から数えるので、1年と少し残す
+  s.media = s.media.filter((m) => m.d >= add(t, -60));
+  s.here = s.here.filter((id) => s.media.some((m) => m.id === id && m.d >= add(t, -2)));
   for (const b of s.bag) b.done = b.done.filter((d) => d >= add(t, -7));
   return s;
 }

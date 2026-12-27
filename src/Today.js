@@ -5,6 +5,8 @@ import { Face } from './faces';
 import { useStore } from './store';
 import { bagOn, coming, dayText, eventsOn, restAll, restOf, turnOrder } from './model';
 import { CareCards } from './Care';
+import { AskCards } from './Together';
+import { WatchBand } from './Watch';
 import { Duty, EventRow, SkyLine, hasDuty } from './parts';
 import { isWet, skyKinds, skyOn } from './sky';
 import { send } from './forms';
@@ -38,7 +40,8 @@ export function Today({ open, go, wide, top, spot }) {
       {n || !s.people.length ? null : <Row><Btn title="急な熱・園からの電話" onPress={() => open({ k: 'call' })} /></Row>}
     </Band>
   );
-  const care = n ? null : <CareCards key="care" open={open} wide={wide} />;
+  const care = n ? null : <><AskCards wide={wide} /><CareCards open={open} wide={wide} /><WatchBand live open={open} wide={wide} /></>;
+  const tv = n ? null : <WatchBand live={false} open={open} wide={wide} />;
   const bag = (
     <Band tone="soft" wide={wide} key="bag">
       <Row style={{ justifyContent: 'space-between' }}>
@@ -127,7 +130,7 @@ export function Today({ open, go, wide, top, spot }) {
           ) : null}
         </View>
       </View>
-      {wide ? <View style={S.cols}><View style={S.col}>{care}{plan}{bag}</View><View style={S.col}>{ready}{bell}{rota}{area}</View></View> : <View>{care}{plan}{bag}{ready}{bell}{rota}{area}</View>}
+      {wide ? <View style={S.cols}><View style={S.col}>{care}{plan}{bag}</View><View style={S.col}>{ready}{tv}{bell}{rota}{area}</View></View> : <View>{care}{plan}{bag}{ready}{tv}{bell}{rota}{area}</View>}
       <Big id={big} date={d} w={w} canSwap={!n} onClose={() => setBig(null)} />
     </View>
   );
