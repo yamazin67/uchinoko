@@ -7,6 +7,8 @@ Cloudflare Workers と Durable Objects で動きます。
 - 会員登録、名前、メールアドレスはありません。アクセスの記録も取りません。
 - 400日使われなかった家族の分は、自動で消えます。
 
-[![Cloudflareに置く](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/yamazin67/uchinoko/tree/main/server)
+## 置き方
 
-置いたあとに決まる `https://….workers.dev` のアドレスを、アプリの `src/config.js` に入れます。
+1. Cloudflareで「Create application」→「GitHub」とすすみ、このリポジトリを選ぶ
+2. 名前は `uchinoko` のまま、設定は変えずに「Save and Deploy」を押す（設定は、いちばん上の `wrangler.jsonc` にあります）
+3. 決まった `https://….workers.dev` のアドレスを、アプリの `src/config.js` に入れる

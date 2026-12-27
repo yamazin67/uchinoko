@@ -1,7 +1,8 @@
+// 家族の内容を預かる所（server フォルダ）を Cloudflare に置くための設定
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
   "name": "uchinoko",
-  "main": "src/index.js",
+  "main": "server/src/index.js",
   "compatibility_date": "2026-11-01",
   "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
