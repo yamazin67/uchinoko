@@ -51,3 +51,11 @@ export function hol(d) {
   }
   return HOL[y][d] || '';
 }
+
+/* 予定がその日にあるか。何日も続くもの、毎週、毎年もここで決める */
+export const isOn = (e, d) => {
+  if (d < e.date || e.skip?.includes(d)) return false;
+  if (e.rep === 'w') return (num(d) - num(e.date)) % 7 === 0 && (!e.until || d <= e.until);
+  if (e.rep === 'y') return d.slice(5) === e.date.slice(5) || (e.date.slice(5) === '02-29' && d.slice(5) === '02-28' && add(d, 1).slice(5) === '03-01');
+  return d <= (e.end || e.date);
+};

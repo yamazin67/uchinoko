@@ -9,12 +9,13 @@ import { Today } from './src/Today';
 import { Plan } from './src/Plan';
 import { AreaForm, Out } from './src/Out';
 import { BellForm, Settings } from './src/Settings';
+import { BookForm, CallForm, DocForm, IllForm, LogForm, SayForm } from './src/Care';
 import { AiForm, BagForm, DutyForm, EventForm, Family, GetForm, RotaForm, TurnForm } from './src/forms';
 import { onOpen } from './src/notify';
 import { add, today } from './src/dates';
 
 const TABS = [['today', 'きょう', Today], ['plan', 'よてい', Plan], ['out', 'おでかけ', Out], ['set', 'せってい', Settings]];
-const FORMS = { ai: AiForm, area: AreaForm, family: Family, turn: TurnForm, bag: BagForm, event: EventForm, get: GetForm, rota: RotaForm, duty: DutyForm, bell: BellForm };
+const FORMS = { ai: AiForm, area: AreaForm, family: Family, turn: TurnForm, bag: BagForm, event: EventForm, get: GetForm, rota: RotaForm, duty: DutyForm, bell: BellForm, call: CallForm, log: LogForm, ill: IllForm, say: SayForm, doc: DocForm, book: BookForm };
 
 export default function App() {
   return <SafeAreaProvider><Store><Main /></Store></SafeAreaProvider>;
@@ -35,7 +36,7 @@ function Main() {
   const [form, setForm] = useState(null);
   if (!s) return <View style={[X.full, { backgroundColor: c.sun, alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={c.ink} /></View>;
   const Form = form && FORMS[form.k];
-  const sheet = Form ? <Form {...form} key={JSON.stringify(form)} first={!s.kids.length} onClose={() => setForm(null)} /> : null;
+  const sheet = Form ? <Form {...form} key={JSON.stringify(form)} first={!s.kids.length} toTop={() => setSpot((x) => ({ n: x.n + 1 }))} onClose={() => setForm(null)} /> : null;
   if (!s.kids.length)
     return (
       <ScrollView style={{ backgroundColor: c.sun }} contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 26, gap: 18 }}>

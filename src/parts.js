@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Btn, Row, T, useC } from './ui';
 import { Face, SkyIcon } from './faces';
 import { skyKinds, skyName } from './sky';
+import { away } from './call';
 import { ST, WHAT, askOf, dutyOf, kidName, personName, repText, restAll } from './model';
 import { W, clock, dow, hol, md } from './dates';
 
@@ -45,6 +46,7 @@ export function EventRow({ s, e, open, same, on = e.on || e.date }) {
         <T k="h3">{e.name}</T>
         <T k="sub">{[kidName(s, e.kid), e.time && clock(e.time) + 'から', repText(e)].filter(Boolean).join('　')}</T>
         {e.off ? <T k="sub" style={{ fontWeight: '700' }}>園・学校はお休み</T> : null}
+        {away(s, e, on) ? <T k="sub" style={{ fontWeight: '700' }}>体調不良でお休みします</T> : null}
         {e.bring ? <T k="sub">持ち物：{e.bring}</T> : null}
       </View>
       <Btn small title="なおす" label={e.name + 'をなおす'} onPress={() => open({ k: 'event', id: e.id, date: on })} />

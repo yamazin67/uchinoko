@@ -4,13 +4,15 @@ import { Band, Btn, Chips, Field, Pick, Row, Sheet, T, useC } from './ui';
 import { Face } from './faces';
 import { useStore } from './store';
 import { EMPTY, personName } from './model';
+import { sumText } from './Care';
+import { nextUp } from './call';
 import { ask, give, keep } from './forms';
 import { allow, allowed, trial } from './notify';
 import { prefName } from './sky';
 import { W, clock } from './dates';
 
 export function Settings({ open, wide, top }) {
-  const { s, set, say } = useStore();
+  const { s, set, say, day } = useStore();
   const c = useC();
   const [no, setNo] = useState(false);
   useEffect(() => {
@@ -41,6 +43,12 @@ export function Settings({ open, wide, top }) {
   );
   const right = (
     <>
+      {s.people.length ? (
+        <Band tone={wide ? 'bg' : 'soft'} wide={wide}>
+          <Row style={{ justifyContent: 'space-between' }}><T k="h2" accessibilityRole="header">呼び出しの番</T><Btn small title="ひらく" label="呼び出しの番をひらく" onPress={() => open({ k: 'book' })} /></Row>
+          {s.sick.length ? <>{sumText(s, day).map((x) => <T key={x}>{x}</T>)}{nextUp(s, day).id ? <T style={{ fontWeight: '700' }}>つぎは {personName(s, nextUp(s, day).id)} の番です。</T> : null}</> : <T>園から電話がきたとき、だれが行ったかをおぼえて、つぎの番を出します。</T>}
+        </Band>
+      ) : null}
       {s.kids.length > 1 ? (
         <Band wide={wide}>
           <Row style={{ justifyContent: 'space-between' }}><T k="h2" accessibilityRole="header">順番を決めること</T><Btn small title="ふやす" label="順番をふやす" onPress={() => open({ k: 'turn' })} /></Row>
@@ -55,14 +63,14 @@ export function Settings({ open, wide, top }) {
           <Btn title="コピーする" label="今の内容をコピーする" onPress={() => keep(s).then(() => say('コピーしました。メモなどに貼って残せます'), () => say('コピーできませんでした'))} />
           <Btn title="受けとる" onPress={() => open({ k: 'get' })} />
         </Row>
-        <T k="sub">お子さんの名前も入っています。家族だけに送ってください。あとから変えた所は、もういちど送ると伝わります。</T>
+        <T k="sub">お子さんの名前や、体調の記録も入っています。家族だけに送ってください。あとから変えた所は、もういちど送ると伝わります。</T>
       </Band>
       <Band wide={wide}>
         <T k="h2" accessibilityRole="header">データについて</T>
         <T>入れた内容は、この端末の中だけに保存します。自分で送らないかぎり、外には出ません。広告もありません。</T>
         <T k="sub">天気は、気象庁のホームページから受け取ります。位置情報は、今いる市区町村を調べるときだけ使い、保存するのは市区町村の名前だけです。</T>
         <T k="sub">アプリを消すと、内容も消えます。機種を変える前に、控えをとってください。</T>
-        <Row><Btn kind="danger" title="入れた内容を全部消す" onPress={() => ask('全部消しますか？', '名前、予定、持ち物、送り迎えがすべて消えます。もとにもどせません。', '全部消す', () => set((d) => { for (const k of Object.keys(d)) delete d[k]; Object.assign(d, JSON.parse(JSON.stringify(EMPTY))); }))} /></Row>
+        <Row><Btn kind="danger" title="入れた内容を全部消す" onPress={() => ask('全部消しますか？', '名前、予定、持ち物、送り迎え、体調の記録がすべて消えます。もとにもどせません。', '全部消す', () => set((d) => { for (const k of Object.keys(d)) delete d[k]; Object.assign(d, JSON.parse(JSON.stringify(EMPTY))); }))} /></Row>
       </Band>
     </>
   );

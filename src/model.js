@@ -1,4 +1,5 @@
-import { W, add, at, clock, dow, hol, jp, md, num, today, uid } from './dates';
+import { W, add, at, clock, dow, hol, isOn, jp, md, num, today, uid } from './dates';
+import { away, sickLines, sickOn, tidySick } from './call';
 import { skyName, skyOn } from './sky';
 
 export const EMPTY = {
@@ -11,6 +12,8 @@ export const EMPTY = {
   duty: {}, // その日だけの変更 {'2026-12-24': {send, pick}}
   asks: {}, // お願い {'2026-12-24-pick': {to, time, kids, memo, st}}
   events: [], // {id, name, date, time, kid, bring, ready} ＋ end:何日も続くときの最後の日 / rep:'w'毎週 'y'毎年 / until:毎週の終わり / skip:その日だけ休み / off:園や学校が休み / bell:この予定だけのお知らせ
+  sick: [], // 急な熱・園からの呼び出し（call.js）
+  team: [], // 呼び出しの番に入る人。空なら、はじめのふたり
   area: null, // 住んでいる地域 {code, name, pref, …}。緯度と経度は持たない
   follow: false, // 出かけた先の天気に合わせる
   ages: [], // イベントをさがす年れい
@@ -33,13 +36,6 @@ export const turnOrder = (t, kids, date) => {
   return kids.map((_, j) => kids[(k + j) % n]);
 };
 
-/* 予定がその日にあるか。何日も続くもの、毎週、毎年もここで決める */
-export const isOn = (e, d) => {
-  if (d < e.date || e.skip?.includes(d)) return false;
-  if (e.rep === 'w') return (num(d) - num(e.date)) % 7 === 0 && (!e.until || d <= e.until);
-  if (e.rep === 'y') return d.slice(5) === e.date.slice(5) || (e.date.slice(5) === '02-29' && d.slice(5) === '02-28' && add(d, 1).slice(5) === '03-01');
-  return d <= (e.end || e.date);
-};
 // つぎにある日。続いている途中の予定は、はじまりの日を返す
 export const nextOf = (e, day) => {
   if (!e.rep) return (e.end || e.date) >= day ? e.date : '';
@@ -55,8 +51,8 @@ export const nextOf = (e, day) => {
 export const coming = (s, day) =>
   s.events.map((e) => ({ ...e, on: nextOf(e, day) })).filter((e) => e.on).sort((a, b) => (a.on + (a.time || '') < b.on + (b.time || '') ? -1 : 1));
 export const repText = (e) => (e.rep === 'w' ? '毎週' + W[dow(e.date)] + '曜' + (e.until ? '（' + md(e.until) + 'まで）' : '') : e.rep === 'y' ? '毎年' : e.end ? md(e.date) + 'から' + md(e.end) + 'まで' : '');
-// 冬休みなど、園や学校が休みの日
-export const restOf = (s, d, kid) => s.events.find((e) => e.off && (e.kid === 'all' || e.kid === kid) && isOn(e, d)) || null;
+// 冬休みや体調不良で、園や学校を休む日
+export const restOf = (s, d, kid) => s.events.find((e) => e.off && (e.kid === 'all' || e.kid === kid) && isOn(e, d)) || (sickOn(s, d, kid) ? { name: '体調不良', sick: true } : null);
 export const restAll = (s, d) => s.kids.length > 0 && s.kids.every((k) => restOf(s, d, k.id));
 
 const usual = (s, d, w) => (dow(d) === 0 || hol(d) || restAll(s, d) ? '' : s.rota[w][dow(d)] || '');
@@ -96,7 +92,8 @@ export const dayText = (s, d, k) => {
       l.push(DO[w] + '：' + personName(s, o[w]) + (a?.time ? ' ' + clock(a.time) : ''));
     }
   }
-  for (const e of eventsOn(s, d)) l.push('予定：' + (e.time ? clock(e.time) + ' ' : '') + e.name + (e.kid !== 'all' ? '（' + kidName(s, e.kid) + '）' : '') + (e.off ? '　園・学校はお休み' : '') + (e.bring ? '　持ち物 ' + e.bring : ''));
+  for (const x of sickLines(s, d, '', false)) l.push(x);
+  for (const e of eventsOn(s, d)) l.push('予定：' + (e.time ? clock(e.time) + ' ' : '') + e.name + (e.kid !== 'all' ? '（' + kidName(s, e.kid) + '）' : '') + (e.off ? '　園・学校はお休み' : '') + (away(s, e, d) ? '　休みます' : '') + (e.bring ? '　持ち物 ' + e.bring : ''));
   for (const k of s.kids) {
     const b = bagOn(s, d, k.id);
     if (b.length && !hol(d)) l.push(k.name + 'の持ち物：' + b.map((x) => x.name).join('、'));
@@ -118,7 +115,7 @@ const dutyLine = (s, d) => {
 // お知らせを出す予定。予定ごとに決めてあればそれに、なければ全体の設定に合わせる。何日も続くものは初日だけ
 export const rings = (e, x, n) => (e.bell ? e.bell.includes(x) : x === 'eve' ? n.eveOn : x === 'morn' ? n.mornOn : false);
 const eventLine = (s, d, x, bring) =>
-  eventsOn(s, d).filter((e) => (e.rep || e.date === d) && rings(e, x, s.note)).map((e) => (e.time ? clock(e.time) + ' ' : '') + e.name + (bring && e.bring ? '（' + e.bring + '）' : '')).join('、');
+  eventsOn(s, d).filter((e) => (e.rep || e.date === d) && !away(s, e, d) && rings(e, x, s.note)).map((e) => (e.time ? clock(e.time) + ' ' : '') + e.name + (bring && e.bring ? '（' + e.bring + '）' : '')).join('、');
 
 /* これから出すお知らせを全部ならべる。1日ぶんは1通にまとめる。
    iPhoneが予約できるのは64通までなので、近いものから60通だけにする */
@@ -138,18 +135,18 @@ export function plan(s, now = new Date(), sky = null) {
       return k && old >= 0 && old <= 20 * 36e5 ? '天気：' + (k.text || skyName(k.code)) + (k.pop != null ? ' ' + k.pop + '%' : '') + '（' + +sky.at.slice(11, 13) + '時の予報）' : '';
     };
     const bags = n.eveOn ? kidsBag(s, d).join('、') : '';
-    const eve = [eventLine(s, d, 'eve', true), n.eveOn && duty, bags && '持ち物：' + bags].filter(Boolean);
+    const eve = [...(n.eveOn ? sickLines(s, d, base, true) : []), eventLine(s, d, 'eve', true), n.eveOn && duty, bags && '持ち物：' + bags].filter(Boolean);
     if (eve.length) {
       const t = at(add(d, -1), n.eve);
       out.push({ at: t, title: 'あした ' + md(d) + ' のこと', body: [...eve, air(t)].filter(Boolean).join('\n'), d });
     }
-    const morn = [eventLine(s, d, 'morn', false), n.mornOn && duty].filter(Boolean);
+    const morn = [...(n.mornOn ? sickLines(s, d, base, false) : []), eventLine(s, d, 'morn', false), n.mornOn && duty].filter(Boolean);
     if (morn.length) {
       const t = at(d, n.morn);
       out.push({ at: t, title: 'きょう ' + md(d) + ' のこと', body: [...morn, air(t)].filter(Boolean).join('\n'), d });
     }
     for (const e of eventsOn(s, d)) {
-      if (e.time && (e.rep || e.date === d) && rings(e, 'hour', n)) out.push({ at: new Date(at(d, e.time).getTime() - 36e5), title: 'まもなく ' + e.name, body: clock(e.time) + 'から' + (e.kid === 'all' ? '' : '　' + kidName(s, e.kid)) + (e.bring ? '\n持ち物：' + e.bring : ''), d });
+      if (e.time && (e.rep || e.date === d) && !away(s, e, d) && rings(e, 'hour', n)) out.push({ at: new Date(at(d, e.time).getTime() - 36e5), title: 'まもなく ' + e.name, body: clock(e.time) + 'から' + (e.kid === 'all' ? '' : '　' + kidName(s, e.kid)) + (e.bring ? '\n持ち物：' + e.bring : ''), d });
     }
     if (n.before) {
       for (const w of ['send', 'pick']) {
@@ -182,6 +179,8 @@ export function tidy(x) {
     x.bell = Array.isArray(e.bell) ? e.bell.filter((b) => ['eve', 'morn', 'hour'].includes(b)) : null;
     return x;
   });
+  s.sick = tidySick(o.sick, ok);
+  s.team = Array.isArray(o.team) ? o.team : [];
   s.rota = { send: { ...(o.rota?.send || {}) }, pick: { ...(o.rota?.pick || {}) } };
   s.duty = { ...(o.duty || {}) };
   s.asks = { ...(o.asks || {}) };
@@ -196,6 +195,7 @@ export function sweep(s, t = today()) {
   const old = add(t, -90);
   for (const k of Object.keys(s.duty)) if (k < old) delete s.duty[k];
   for (const k of Object.keys(s.asks)) if (k.slice(0, 10) < old) delete s.asks[k];
+  s.sick = s.sick.filter((c) => c.date >= add(t, -400)); // 番は4月から数えるので、1年と少し残す
   for (const b of s.bag) b.done = b.done.filter((d) => d >= add(t, -7));
   return s;
 }
@@ -207,7 +207,8 @@ export function pack(s, t = today()) {
   const thin = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v && !(Array.isArray(v) && !v.length)));
   const late = (o, n) => Object.fromEntries(Object.entries(o).filter(([k]) => k.slice(0, 10) >= add(t, n)));
   const o = {
-    v: 1, at: t, kids: s.kids, people: s.people, turns: s.turns, rota: s.rota, area: s.area, ages: s.ages,
+    v: 1, at: t, kids: s.kids, people: s.people, turns: s.turns, rota: s.rota, area: s.area, ages: s.ages, team: s.team,
+    sick: s.sick.map(({ old, ...c }) => thin(c)).map((c) => ({ ...c, small: s.sick.find((x) => x.id === c.id).small })),
     bag: s.bag.map(({ done, ...b }) => b),
     duty: late(s.duty, 0), asks: late(s.asks, 0),
     events: s.events.filter((e) => e.rep || (e.end || e.date) >= from).map(({ ready, bell, ...e }) => thin(e)),
@@ -255,7 +256,13 @@ export function mix(s, x) {
   }
   for (const t of x.turns) if (!s.turns.some((y) => y.name === t.name)) { s.turns.push({ ...t, id: uid() + n, first: kid[t.first] || s.kids[0].id }); n++; }
   for (const w of ['send', 'pick']) for (const [i, p] of Object.entries(x.rota[w])) if (!s.rota[w][i] && man[p]) { s.rota[w][i] = man[p]; n++; }
+  for (const c of x.sick) {
+    if (!kid[c.kid] || s.sick.some((y) => y.id === c.id || (y.kid === kid[c.kid] && y.date === c.date))) continue;
+    s.sick.push({ ...c, kid: kid[c.kid], who: man[c.who] || '', was: man[c.was] || '', care: Object.fromEntries(Object.entries(c.care).map(([d, p]) => [d, man[p]]).filter((y) => y[1])) });
+    n++;
+  }
+  if (!s.team.length) s.team = x.team.map((p) => man[p]).filter(Boolean);
   if (!s.area && x.area) s.area = x.area;
   return n;
 }
-export { uid };
+export { isOn, uid };

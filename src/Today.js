@@ -4,6 +4,7 @@ import { Band, Btn, Check, Row, T, useC } from './ui';
 import { Face } from './faces';
 import { useStore } from './store';
 import { bagOn, coming, dayText, eventsOn, restAll, restOf, turnOrder } from './model';
+import { CareCards } from './Care';
 import { Duty, EventRow, SkyLine, hasDuty } from './parts';
 import { isWet, skyKinds, skyOn } from './sky';
 import { send } from './forms';
@@ -34,8 +35,10 @@ export function Today({ open, go, wide, top, spot }) {
       <Row style={{ justifyContent: 'space-between' }}><T k="h2" accessibilityRole="header">{w}の予定</T><Btn small title="ふやす" label={w + 'の予定をふやす'} onPress={() => open({ k: 'event', date: d })} /></Row>
       {duty ? <Duty s={s} date={d} open={open} /> : null}
       {ev.length ? <View>{ev.map((e) => <EventRow key={e.id} s={s} e={e} on={d} open={open} same />)}</View> : duty ? null : <T k="sub">予定はありません。</T>}
+      {n || !s.people.length ? null : <Row><Btn title="急な熱・園からの電話" onPress={() => open({ k: 'call' })} /></Row>}
     </Band>
   );
+  const care = n ? null : <CareCards key="care" open={open} wide={wide} />;
   const bag = (
     <Band tone="soft" wide={wide} key="bag">
       <Row style={{ justifyContent: 'space-between' }}>
@@ -124,7 +127,7 @@ export function Today({ open, go, wide, top, spot }) {
           ) : null}
         </View>
       </View>
-      {wide ? <View style={S.cols}><View style={S.col}>{plan}{bag}</View><View style={S.col}>{ready}{bell}{rota}{area}</View></View> : <View>{plan}{bag}{ready}{bell}{rota}{area}</View>}
+      {wide ? <View style={S.cols}><View style={S.col}>{care}{plan}{bag}</View><View style={S.col}>{ready}{bell}{rota}{area}</View></View> : <View>{care}{plan}{bag}{ready}{bell}{rota}{area}</View>}
       <Big id={big} date={d} w={w} canSwap={!n} onClose={() => setBig(null)} />
     </View>
   );

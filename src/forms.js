@@ -21,8 +21,8 @@ export const ask = (title, text, ok, go) => {
   if (Platform.OS === 'web') return go();
   Alert.alert(title, text, [{ text: 'やめる', style: 'cancel' }, { text: ok, style: 'destructive', onPress: go }]);
 };
-const Kill = ({ title, onPress }) => <View style={{ alignItems: 'flex-start' }}><Btn kind="danger" title={title} onPress={onPress} /></View>;
-const kidItems = (s, all) => [...(all ? [['all', 'みんな']] : []), ...s.kids.map((k) => [k.id, k.name, <Face key="f" kid={k} size={34} />])];
+export const Kill = ({ title, onPress }) => <View style={{ alignItems: 'flex-start' }}><Btn kind="danger" title={title} onPress={onPress} /></View>;
+export const kidItems = (s, all) => [...(all ? [['all', 'みんな']] : []), ...s.kids.map((k) => [k.id, k.name, <Face key="f" kid={k} size={34} />])];
 
 /* 名前とマーク */
 export function Family({ onClose, first }) {
@@ -40,6 +40,7 @@ export function Family({ onClose, first }) {
       d.kids = k.map((x) => ({ ...x, id: x.id || free.shift() }));
       d.people = pp.map((p) => ({ ...p, name: p.name.trim() })).filter((p) => p.name);
       d.bag = d.bag.filter((b) => d.kids.some((x) => x.id === b.kid));
+      d.sick = d.sick.filter((x) => d.kids.some((y) => y.id === x.kid));
       d.events.forEach((e) => { if (e.kid !== 'all' && !d.kids.some((x) => x.id === e.kid)) e.kid = 'all'; });
       if (first && d.kids.length > 1) {
         d.turns = ['おふろ', 'はみがき'].map((name, i) => ({ id: uid() + i, name, first: d.kids[i % d.kids.length].id, date: day }));
@@ -229,6 +230,8 @@ export function DutyForm({ date, what, onClose }) {
       d.duty[date] = { ...(d.duty[date] || {}), [what]: to };
       if (to && req) d.asks[key] = same ? a : x;
       else delete d.asks[key];
+      // 呼び出しの日の迎えを変えたら、番の記録も合わせる
+      if (what === 'pick' && to) for (const y of d.sick) if (y.from === 'call' && y.date === date && y.both) Object.assign(y, { who: to, eta: req ? x.time : y.who === to ? y.eta : '' });
     });
     onClose();
     if (to && req && !same) {
