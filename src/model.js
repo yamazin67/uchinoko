@@ -20,7 +20,8 @@ export const EMPTY = {
   area: null, // 住んでいる地域 {code, name, pref, …}。緯度と経度は持たない
   follow: false, // 出かけた先の天気に合わせる
   ages: [], // イベントをさがす年れい
-  note: { on: false, eve: '20:00', eveOn: true, morn: '07:00', mornOn: true, before: true },
+  note: { on: false, eve: '20:00', eveOn: true, morn: '07:00', mornOn: true, before: true, fam: true }, // fam:家族からのお知らせ（ホーム画面に置いたアプリだけ）
+  posts: [], // 家族からすぐにお知らせを受けとる端末 {id, who, key, auth, tok}
   // ここから下は、この端末だけのこと
   me: '', // このスマホを使う人
   here: [], // この端末ではかり始めた、テレビの時間の番号
@@ -191,6 +192,7 @@ export function tidy(x) {
   s.team = Array.isArray(o.team) ? o.team : [];
   s.media = tidyTv(o.media, ok);
   s.mlim = +o.mlim > 0 ? +o.mlim : 0;
+  s.posts = arr(o.posts).filter((p) => p.id && p.key && p.auth && p.tok);
   s.me = String(o.me || '');
   s.here = Array.isArray(o.here) ? o.here : [];
   s.share = o.share?.code && o.share.doc ? o.share : null;

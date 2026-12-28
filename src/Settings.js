@@ -8,8 +8,10 @@ import { sumText } from './Care';
 import { ShareBand } from './Together';
 import { ready } from './box';
 import { nextUp } from './call';
-import { ask, give, keep } from './forms';
-import { allow, allowed, trial } from './notify';
+import { NO, ask, give, keep } from './forms';
+import { HomeBand } from './Start';
+import { can, hosted } from './push';
+import { allow, allowed, book, trial } from './notify';
 import { prefName } from './sky';
 import { W, clock } from './dates';
 
@@ -27,11 +29,12 @@ export function Settings({ open, wide, top }) {
   const rota = [1, 2, 3, 4, 5, 6].filter((i) => s.rota.send[i] || s.rota.pick[i]);
   const left = (
     <>
+      <HomeBand open={open} wide={wide} />
       <ShareBand open={open} wide={wide} tone={wide ? 'bg' : 'soft'} />
       <Band wide={wide}>
         <T k="h2" accessibilityRole="header">お知らせ</T>
-        {no ? <><T style={{ color: c.red, fontWeight: '700' }}>iPhoneの設定で、このアプリの通知が止まっています。</T><Row><Btn kind="main" title="設定をひらく" onPress={() => Linking.openSettings()} /></Row></> : null}
-        <T>{n.on ? [n.eveOn && '前の日の ' + clock(n.eve), n.mornOn && '当日の ' + clock(n.morn), n.before && 'お願いの1時間前'].filter(Boolean).join('、') || '全部とめています' : '使っていません'}</T>
+        {no ? <><T style={{ color: c.red, fontWeight: '700' }}>{Platform.OS === 'web' ? NO[can()] : 'iPhoneの設定で、このアプリの通知が止まっています。'}</T>{Platform.OS === 'web' ? null : <Row><Btn kind="main" title="設定をひらく" onPress={() => Linking.openSettings()} /></Row>}</> : null}
+        <T>{n.on ? [n.eveOn && '前の日の ' + clock(n.eve), n.mornOn && '当日の ' + clock(n.morn), n.before && 'お願いの1時間前', hosted && s.share && n.fam && '家族から'].filter(Boolean).join('、') || '全部とめています' : '使っていません'}</T>
         <Row><Btn title={n.on ? '時間をかえる' : 'お知らせを使う'} onPress={() => open({ k: 'bell' })} /></Row>
       </Band>
       <Band tone="soft" wide={wide}>
@@ -71,8 +74,9 @@ export function Settings({ open, wide, top }) {
       <Band wide={wide}>
         <T k="h2" accessibilityRole="header">データについて</T>
         <T>{s.share ? '入れた内容は、この端末と、つないだ家族の端末に保存します。預け先には、鍵をかけたものだけを置きます。中身を読めるのは家族だけです。広告もありません。' : '入れた内容は、この端末の中だけに保存します。自分で送ったり、つないだりしないかぎり、外には出ません。広告もありません。'}</T>
+        {hosted && n.on ? <T k="sub">お知らせの文は、この端末の中で鍵をかけてから、預け先（Cloudflare）に置きます。預け先に分かるのは、届ける時刻と、届け先の番号だけです。</T> : null}
         <T k="sub">天気は、気象庁のホームページから受け取ります。位置情報は、今いる市区町村を調べるときだけ使い、保存するのは市区町村の名前だけです。</T>
-        <T k="sub">アプリを消すと、内容も消えます。機種を変える前に、控えをとってください。</T>
+        <T k="sub">{hosted ? 'ホーム画面からアプリを消したり、ブラウザーの履歴とデータを消したりすると、内容も消えます。' : 'アプリを消すと、内容も消えます。'}機種を変える前に、控えをとってください。</T>
         <Row><Btn kind="danger" title="入れた内容を全部消す" onPress={() => ask('全部消しますか？', '名前、予定、持ち物、送り迎え、体調の記録がすべて消えます。もとにもどせません。' + (s.share ? 'つながっている家族のスマホには残ります。' : ''), '全部消す', () => set((d) => { for (const k of Object.keys(d)) delete d[k]; Object.assign(d, JSON.parse(JSON.stringify(EMPTY))); }))} /></Row>
       </Band>
     </>
@@ -93,10 +97,11 @@ export function Settings({ open, wide, top }) {
 }
 
 export function BellForm({ onClose }) {
-  const { s, set, say } = useStore();
+  const { s, set } = useStore();
   const c = useC();
   const [n, setN] = useState({ ...s.note, on: true });
   const [no, setNo] = useState(false);
+  const [told, setTold] = useState('');
   const yes = [[1, '出す'], [0, '出さない']];
   const save = async () => {
     const ok = await allow().catch(() => false);
@@ -106,7 +111,7 @@ export function BellForm({ onClose }) {
   };
   return (
     <Sheet open title="お知らせ" onClose={onClose} onSave={save}>
-      {no ? <View style={{ gap: 10 }}><T style={{ color: c.red, fontWeight: '700' }}>通知が許可されていません。{Platform.OS === 'ios' ? '設定' : '端末の設定'}で、このアプリの通知を許可してください。</T><Row><Btn title="設定をひらく" onPress={() => Linking.openSettings()} /></Row></View> : null}
+      {no ? <View style={{ gap: 10 }}><T style={{ color: c.red, fontWeight: '700' }}>{NO[can()]}</T>{Platform.OS === 'web' ? null : <Row><Btn title="設定をひらく" onPress={() => Linking.openSettings()} /></Row>}</View> : null}
       <Field label="前の日の夜" note="あしたの予定、送り迎え、持ち物をまとめて1通で知らせます。">
         <Chips value={n.eveOn ? 1 : 0} onChange={(v) => setN({ ...n, eveOn: !!v })} items={yes} />
         {n.eveOn ? <Pick mode="time" value={n.eve} onChange={(eve) => setN({ ...n, eve })} label="前の日の夜の時間" /> : null}
@@ -118,11 +123,17 @@ export function BellForm({ onClose }) {
       <Field label="送り迎えをお願いした日の1時間前" note="時間を決めてお願いしたときだけ出ます。">
         <Chips value={n.before ? 1 : 0} onChange={(v) => setN({ ...n, before: !!v })} items={yes} />
       </Field>
-      <T k="sub">お知らせは、この端末だけに届きます。約4週間先までを予約するので、ときどきアプリを開いてください。</T>
+      {hosted ? (
+        <Field label="家族からのお知らせ" note={(s.share ? '' : '家族のスマホとつなぐと使えます。') + 'お迎えのお願いと返事、急な熱、きょうとあしたの変更が、すぐに届きます。'}>
+          <Chips value={n.fam ? 1 : 0} onChange={(v) => setN({ ...n, fam: !!v })} items={yes} />
+        </Field>
+      ) : null}
+      <T k="sub">上で決めた時間のお知らせは、この端末だけに届きます。約4週間先までを予約するので、ときどきアプリを開いてください。</T>
       <Row>
-        <Btn title="ためしに出す" onPress={async () => { if (await allow().catch(() => false)) { await trial().catch(() => {}); say('5秒後に届きます'); } else setNo(true); }} />
+        <Btn title="ためしに出す" onPress={async () => { if (!(await allow().catch(() => false))) return setNo(true); if (!hosted) { await trial().catch(() => {}); return setTold('5秒後に届きます。'); } setTold('送っています…'); try { await book(s, null); await trial(); setTold('送りました。すぐに届きます。'); } catch { setTold('送れませんでした。電波のよい所で、もういちど試してください。'); } }} />
         {s.note.on ? <Btn kind="danger" title="お知らせをやめる" onPress={() => { set((d) => { d.note.on = false; }, 'お知らせをやめました'); onClose(); }} /> : null}
       </Row>
+      {told ? <T style={{ fontWeight: '700' }} accessibilityLiveRegion="polite">{told}</T> : null}
     </Sheet>
   );
 }

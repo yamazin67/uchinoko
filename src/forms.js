@@ -5,6 +5,7 @@ import { Btn, Check, Chips, Field, Input, Pick, Row, Sheet, T, useC } from './ui
 import { AIS, askFind, askRead, readAnswer, showPlan } from './ai';
 import { AGES, prefName } from './sky';
 import { allow } from './notify';
+import { can, canTell } from './push';
 import { FACES, Face } from './faces';
 import { useStore } from './store';
 import { DO, ST, WHAT, askOf, askText, dutyOf, isOn, kidName, mix, nextOf, pack, personName, rings, tidy, uid, unpack } from './model';
@@ -18,8 +19,14 @@ export const send = async (message) => {
   }
 };
 export const ask = (title, text, ok, go) => {
-  if (Platform.OS === 'web') return go();
+  if (Platform.OS === 'web') return window.confirm(title + '\n' + text) ? go() : undefined;
   Alert.alert(title, text, [{ text: 'やめる', style: 'cancel' }, { text: ok, style: 'destructive', onPress: go }]);
+};
+// お知らせを使えないときの理由
+export const NO = {
+  yes: '通知が許可されていません。端末の「設定」の「通知」で、うちの子ノートの通知を許可してください。',
+  home: 'お知らせを使うには、先にこのアプリをホーム画面に置いてください。「せってい」に、置き方があります。',
+  no: 'この画面では、お知らせを使えません。',
 };
 export const Kill = ({ title, onPress }) => <View style={{ alignItems: 'flex-start' }}><Btn kind="danger" title={title} onPress={onPress} /></View>;
 export const kidItems = (s, all) => [...(all ? [['all', 'みんな']] : []), ...s.kids.map((k) => [k.id, k.name, <Face key="f" kid={k} size={34} />])];
@@ -190,10 +197,10 @@ export function EventForm({ id, date, onClose }) {
         <Chips value={v.off ? 1 : 0} onChange={(x) => up({ off: !!x })} items={[[0, 'いつもどおり'], [1, 'お休み']]} />
       </Field>
       <Field label="持ち物" note="お知らせにも出ます。"><Input value={v.bring} onChangeText={(bring) => up({ bring })} placeholder="白いタイツ、水とう" maxLength={80} accessibilityLabel="持ち物" /></Field>
-      <Field label="この予定のお知らせ" note={note} error={no ? '通知が許可されていません。端末の設定で、このアプリの通知を許可してください。' : ''}>
+      <Field label="この予定のお知らせ" note={note} error={no ? NO[can()] : ''}>
         <Chips multi value={rang} onChange={(x) => { setNo(false); setMine(true); setBell(x); }} items={[['eve', '前の日の夜'], ['morn', 'その日の朝'], ...(v.time ? [['hour', '1時間前']] : [])]} />
         {rang.includes('eve') ? <><T k="sub">前の日の夜の時間（ほかの予定とも共通）</T><Pick mode="time" value={eve} onChange={setEve} label="前の日の夜の時間" /></> : null}
-        {no ? <Row><Btn small title="設定をひらく" onPress={() => Linking.openSettings()} /></Row> : null}
+        {no && Platform.OS !== 'web' ? <Row><Btn small title="設定をひらく" onPress={() => Linking.openSettings()} /></Row> : null}
       </Field>
     </Sheet>
   );
@@ -234,6 +241,8 @@ export function DutyForm({ date, what, onClose }) {
   const [time, setTime] = useState(a?.time || (what === 'pick' ? '16:30' : '08:00'));
   const [kids, setKids] = useState(a?.kids || s.kids.map((k) => k.id));
   const [memo, setMemo] = useState(a?.memo || '');
+  // 相手がお知らせを使っていれば、アプリからすぐに届く
+  const near = !!to && !!s.share && to !== s.me && canTell() && s.posts.some((p) => p.who === to);
   const save = () => {
     const x = { to, time: timeOn ? time : '', kids: kids.length ? kids : s.kids.map((k) => k.id), memo: memo.trim(), st: 'ask' };
     const same = a && a.to === x.to && a.time === x.time && a.memo === x.memo && String(a.kids) === String(x.kids);
@@ -243,19 +252,19 @@ export function DutyForm({ date, what, onClose }) {
       else delete d.asks[key];
       // 呼び出しの日の迎えを変えたら、番の記録も合わせる
       if (what === 'pick' && to) for (const y of d.sick) if (y.from === 'call' && y.date === date && y.both) Object.assign(y, { who: to, eta: req ? x.time : y.who === to ? y.eta : '' });
-    });
+    }, near && req && !same ? personName(s, to) + 'のスマホに知らせます' : '');
     onClose();
-    if (to && req && !same) {
+    if (to && req && !same && !near) {
       // 小窓が閉じきってから、送り先を選ぶ画面を出す
       const d = { ...s, asks: { ...s.asks, [key]: x } };
       setTimeout(() => send(askText(d, date, what)), 700);
     }
   };
   return (
-    <Sheet open title={jp(date) + 'の' + DO[what]} onClose={onClose} onSave={save} saveText={req && to ? '次へ' : '保存する'}>
+    <Sheet open title={jp(date) + 'の' + DO[what]} onClose={onClose} onSave={save} saveText={req && to ? (near ? 'お願いする' : '次へ') : '保存する'}>
       <Field label="だれが行く？"><Chips value={to} onChange={setTo} items={[...s.people.map((p) => [p.id, p.name]), ['', 'なし']]} /></Field>
       {to ? (
-        <Field label={personName(s, to) + 'に、メッセージでお願いする？'} note={req ? (s.share ? 'つながっている家族なら、アプリの中でも返事ができます。' : '') + '「次へ」のあと、LINEやメッセージなどの送り先を選べます。前の日と当日、1時間前に、この端末へお知らせを出せます。' : ''}>
+        <Field label={personName(s, to) + (near ? 'に、お願いする？' : 'に、メッセージでお願いする？')} note={near ? (req ? personName(s, to) + 'のスマホに、すぐお知らせが届きます。返事は、このアプリに届きます。' : '') : req ? (s.share ? 'つながっている家族なら、アプリの中でも返事ができます。' : '') + '「次へ」のあと、LINEやメッセージなどの送り先を選べます。前の日と当日、1時間前に、この端末へお知らせを出せます。' : ''}>
           <Chips value={req ? 1 : 0} onChange={(v) => setReq(!!v)} items={[[0, 'しない'], [1, 'お願いする']]} />
         </Field>
       ) : null}
@@ -272,7 +281,7 @@ export function DutyForm({ date, what, onClose }) {
       {a ? (
         <Field label={'返事：' + ST[a.st]} note="返事が来たら、ここで変えておきます。">
           <Chips value={a.st} onChange={(st) => set((d) => { d.asks[key].st = st; })} items={Object.entries(ST)} />
-          <Row><Btn small title="もういちど知らせる" onPress={() => send(askText(s, date, what, true))} /></Row>
+          <Row><Btn small title={near ? 'LINEなどでも送る' : 'もういちど知らせる'} onPress={() => send(askText(s, date, what, true))} /></Row>
         </Field>
       ) : null}
     </Sheet>
@@ -381,7 +390,7 @@ export function GetForm({ onClose, first }) {
   const save = () => {
     if (all) {
       const { at: _, ...x } = got;
-      set((d) => { const keep = { note: d.note, follow: d.follow, me: d.me, here: d.here, share: d.share, media: d.media, mlim: d.mlim }; Object.assign(d, x, keep); }, '受けとった内容にしました', !first);
+      set((d) => { const keep = { note: d.note, follow: d.follow, me: d.me, here: d.here, share: d.share, posts: d.posts, media: d.media, mlim: d.mlim }; Object.assign(d, x, keep); }, '受けとった内容にしました', !first);
     } else {
       const n = mix(tidy(JSON.parse(JSON.stringify(s))), got);
       if (n) set((d) => { mix(d, got); }, n + '件を足しました', true);

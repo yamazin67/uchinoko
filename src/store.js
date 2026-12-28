@@ -4,9 +4,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { EMPTY, mix, sweep, tidy } from './model';
 import { today } from './dates';
 import { book } from './notify';
-import { absorb, build, merge, trim } from './sync';
+import { absorb, build, canon, merge, trim } from './sync';
 import { erase, newCode, pull, push, ready } from './box';
-import { news } from './news';
+import { WORTH, calls, news } from './news';
+import { canTell, myCard, quit as unbell, tell } from './push';
 import { loadAreas, loadSky, matchPlace, toArea } from './sky';
 import { whereAmI } from './place';
 
@@ -32,12 +33,19 @@ export function Store({ children, name = '' }) {
   const meetRef = useRef(null);
   const [link, setLink] = useState({ st: '', at: 0 }); // 共有のようす ''まだ 'ok' 'off'つながらない 'box'開けない 'old'アプリが古い 'big'大きすぎる
 
+  const hush = useCallback(() => setMsg(null), []);
   const say = useCallback((text, back) => setMsg({ text, back, n: Date.now() }), []);
+  const seatRef = useRef(null);
   const put = useCallback((x, quiet) => {
+    // 共有から抜けたら、前の家族からのお知らせも届かないようにする
+    if (now.current?.share && !x.share) { x = { ...x, posts: [] }; unbell().catch(() => {}); }
     if (x.share && !quiet) {
       const r = absorb(x.share.doc, x, Date.now(), x.me, today());
       if (r.n) {
-        x = { ...x, share: { ...x.share, doc: r.doc, n: x.share.n + 1 } };
+        // すぐ家族に知らせることは、変える前の内容をとっておく。預け終わってから送る
+        const was = { ...(x.share.out?.was || {}) };
+        for (const k of Object.keys(r.doc)) if (r.doc[k] !== x.share.doc[k] && !(k in was) && WORTH.includes(k.split('/')[0])) was[k] = x.share.doc[k] || 0;
+        x = { ...x, share: { ...x.share, doc: r.doc, n: x.share.n + 1, out: Object.keys(was).length ? { at: x.share.out?.at || Date.now(), was } : null } };
         clearTimeout(tie.current.timer);
         tie.current.timer = setTimeout(() => meetRef.current?.(), 1200);
       }
@@ -47,8 +55,30 @@ export function Store({ children, name = '' }) {
     // 書きこみは1つずつ順番に行う
     chain.current = chain.current.then(() => AsyncStorage.setItem(KEY, JSON.stringify(x))).catch(() => setMsg({ text: '保存できませんでした。端末の空き容量を確認してください', n: Date.now() }));
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => book(x, air.current.sky).catch(() => {}), 600);
-  }, []);
+    timer.current = setTimeout(() => book(x, air.current.sky).then(() => seatRef.current?.()).catch(() => {}), 600);
+  }, [KEY]);
+  // この端末のお知らせの届け先を、家族に伝えておく（せっていで切っているときは、のぞく）
+  const seat = useCallback(() => {
+    const x = now.current, c = myCard();
+    if (!x?.share || !c) return;
+    const posts = [...x.posts.filter((p) => p.id !== c.id), ...(x.note.on && x.note.fam ? [{ ...c, who: x.me }] : [])].sort((a, b) => (a.id < b.id ? -1 : 1));
+    if (canon(posts) !== canon(x.posts)) put({ ...x, posts });
+  }, [put]);
+  seatRef.current = seat;
+  // 預け終わった変更のうち、急ぐものを家族のスマホに知らせる
+  const shout = useCallback(async () => {
+    const x = now.current, out = x?.share?.out;
+    if (!out) return;
+    put({ ...x, share: { ...x.share, out: null } }, true);
+    if (!canTell() || Date.now() - out.at > 12 * 36e5) return;
+    const gone = [];
+    for (const { to, ...m } of calls(out.was, x.share.doc, x, today())) {
+      const l = x.posts.filter((p) => p.who === to);
+      if (l.length) gone.push(...(await tell(l, m)));
+    }
+    if (gone.length && now.current?.share) put({ ...now.current, posts: now.current.posts.filter((p) => !gone.includes(p.id)) });
+  }, [put]);
+
   // set(d => { d.turns.push(...) }, 'メッセージ', もどせるようにするか)
   const set = useCallback((fn, text, undo) => {
     const old = now.current;
@@ -98,7 +128,7 @@ export function Store({ children, name = '' }) {
         if (w.gone) return over();
         if (w.late) continue;
         patch({ rev: w.rev, sent: n, at: Date.now() });
-        if (sh().n === n) break;
+        if (sh().n === n) { shout().catch(() => {}); break; }
       }
       if (Date.now() - sh().at > 36e5) patch({ at: Date.now() });
       setLink({ st: 'ok', at: Date.now() });
@@ -109,7 +139,7 @@ export function Store({ children, name = '' }) {
       t.busy = false;
       if (t.again) { t.again = false; setTimeout(() => meetRef.current?.(), 300); }
     }
-  }, [put, say]);
+  }, [put, say, shout]);
   meetRef.current = meet;
 
   /* 共有をはじめる・入る・やめる。うまくいかなかったときは、理由の言葉を返す */
@@ -139,6 +169,7 @@ export function Store({ children, name = '' }) {
       const x = tidy({ ...cur, ...build(r.doc), area: cur.area || r.area, me, share: { code, rev: r.rev, doc: r.doc, n: 0, sent: 0, at: Date.now() } });
       if (keepMine) mix(x, tidy(copy({ ...cur, share: null })));
       put(x);
+      put({ ...now.current, share: { ...now.current.share, out: null } }, true); // 合わせた分は、ひとつずつ知らせない
       setLink({ st: 'ok', at: Date.now() });
       say('家族とつながりました');
     },
@@ -195,8 +226,9 @@ export function Store({ children, name = '' }) {
       x.busy = false;
       if (x.again) { x.again = false; setTimeout(look, 0); }
     }
-  }, [set]);
-  useEffect(() => { if (s) look(); }, [s?.area?.code, s?.follow, !!s, look]);
+  }, [set, SKY]);
+  const has = !!s, spot = s?.area?.code, follow = s?.follow;
+  useEffect(() => { if (has) look(); }, [spot, follow, has, look]);
 
   useEffect(() => {
     (async () => {
@@ -208,7 +240,7 @@ export function Store({ children, name = '' }) {
         if (old?.sky?.code === x.area?.code && Array.isArray(old?.sky?.days)) { Object.assign(air.current, { got: old.got, code: x.area.code, sky: old.sky }); setSky(old.sky); }
         now.current = x;
         setS(x);
-        book(x, air.current.sky).catch(() => {});
+        book(x, air.current.sky).then(() => seatRef.current?.()).catch(() => {});
       } catch {
         // 読めなかった内容は捨てずに残しておく
         if (raw) AsyncStorage.setItem(KEY + '-broken', raw).catch(() => {});
@@ -221,15 +253,15 @@ export function Store({ children, name = '' }) {
     const a = AppState.addEventListener('change', (st) => {
       if (st !== 'active') return;
       roll();
-      if (now.current) book(now.current, air.current.sky).catch(() => {});
+      if (now.current) book(now.current, air.current.sky).then(() => seatRef.current?.()).catch(() => {});
       look();
       meetRef.current?.();
     });
     return () => { clearInterval(t); a.remove(); };
-  }, []);
+  }, [KEY, SKY, look]);
 
   // 2日より前の予報は、もう当てにならないので出さない
   const live = sky && s?.area && sky.code === s.area.code && Date.now() - new Date(sky.at).getTime() < 48 * 36e5 ? sky : null;
-  const v = useMemo(() => ({ s, set, day, say, msg, sky: live, skyBad, look, share, link, meet, hush: () => setMsg(null) }), [s, set, day, say, msg, live, skyBad, look, share, link, meet]);
+  const v = useMemo(() => ({ s, set, day, say, msg, sky: live, skyBad, look, share, link, meet, hush }), [s, set, day, say, msg, live, skyBad, look, share, link, meet, hush]);
   return <Ctx.Provider value={v}>{children}</Ctx.Provider>;
 }

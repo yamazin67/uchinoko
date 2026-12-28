@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import * as Clipboard from 'expo-clipboard';
@@ -11,6 +11,7 @@ import { DO, askOf, kidOf, personName } from './model';
 import { readCode, showCode } from './sync';
 import { ready } from './box';
 import { clock, hm, jp } from './dates';
+import { hosted, invite } from './push';
 
 /* 家族のスマホとつなぐ。せっていに出すまとめ */
 export function ShareBand({ open, wide, tone }) {
@@ -70,22 +71,21 @@ export function ShareForm({ onClose, open }) {
       </View>
       <View style={{ gap: 6 }}>
         <T k="h3">知っておいてほしいこと</T>
-        <Say list={['鍵の入ったスマホを全部なくすと、だれにも開けません。ときどき控えもとってください。', '家族のスマホに届くのは、相手がアプリをひらいたときです。急ぐことは、電話やメッセージでも伝えてください。']} />
+        <Say list={['鍵の入ったスマホを全部なくすと、だれにも開けません。ときどき控えもとってください。', hosted ? 'お迎えのお願いや急な熱は、相手が「お知らせ」を使っていれば、すぐに届きます。ほかの変更は、相手がアプリをひらいたときにそろいます。急ぐことは、電話でも伝えてください。' : '家族のスマホに届くのは、相手がアプリをひらいたときです。急ぐことは、電話やメッセージでも伝えてください。']} />
       </View>
     </Sheet>
   );
 }
 
-const HEAD = 'UCHINOKO-KEY:';
 export function KeyForm({ onClose }) {
   const { s, say } = useStore();
   if (!s.share) return null;
   const code = showCode(s.share.code);
-  const words = 'うちの子ノートの鍵です。アプリの「家族のスマホとつなぐ」で「鍵を受けとって入る」を押し、貼りつけてください。\n' + code;
+  const words = '「うちの子ノート」で、予定や送り迎えをいっしょに見られるようにしたいです。\n\n1. このリンクをひらいて、ホーム画面に置く\n' + invite(code) + '\n\n2. アプリで「家族の鍵を受けとって入る」を押して、鍵を入れる\n' + code + '\n\nこの鍵で中身を全部見られるので、ほかの人には送らないでください。';
   return (
     <Sheet open title="鍵をわたす" onClose={onClose}>
-      <T>相手のスマホで、アプリの「鍵を受けとって入る」を押して、これをカメラで読んでください。</T>
-      <Qr text={HEAD + code} />
+      <T>相手のスマホの、ふつうのカメラで読んでください。アプリの置き方と鍵が出ます。</T>
+      <Qr text={invite(code)} />
       <T style={{ textAlign: 'center', fontSize: 19, lineHeight: 30, fontWeight: '800' }} selectable>{code.slice(0, 19) + '\n' + code.slice(20)}</T>
       <T style={{ fontWeight: '700' }}>この鍵を持っている人は、内容を全部見て、変えられます。家族だけに見せてください。</T>
       <View style={{ gap: 8 }}>
@@ -97,7 +97,7 @@ export function KeyForm({ onClose }) {
 }
 function Qr({ text }) {
   const q = qrcode(0, 'M');
-  q.addData(text, 'Alphanumeric');
+  q.addData(text);
   q.make();
   const n = q.getModuleCount();
   let d = '';
@@ -106,9 +106,9 @@ function Qr({ text }) {
   return <View style={{ alignSelf: 'center', borderRadius: 20, overflow: 'hidden' }} accessible accessibilityLabel="鍵のQRコード"><SvgXml width={248} height={248} xml={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 8} ${n + 8}" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${n + 8}v${n + 8}H0z"/><path fill="#000" d="${d}"/></svg>`} /></View>;
 }
 
-export function JoinForm({ onClose, first }) {
-  const { s, share } = useStore();
-  const [text, setText] = useState('');
+export function JoinForm({ onClose, first, code: given }) {
+  const { share } = useStore();
+  const [text, setText] = useState(given || '');
   const [err, setErr] = useState('');
   const [got, setGot] = useState(null);
   const [me, setMe] = useState('');
@@ -125,6 +125,10 @@ export function JoinForm({ onClose, first }) {
     if (r.err) return setErr(r.err);
     setGot({ ...r, code });
   };
+  // 招待のリンクからひらいたときは、すぐに中身をさがす
+  const now = useRef(read);
+  now.current = read;
+  useEffect(() => { if (given) now.current(given); }, [given]);
   const paste = async () => {
     const t = await Clipboard.getStringAsync().catch(() => '');
     if (!t) return setErr('コピーした鍵が見つかりませんでした。下の欄に入れてください。');

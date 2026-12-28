@@ -1,4 +1,4 @@
-// 家族の内容を預かる所（server フォルダ）を Cloudflare に置くための設定
+// アプリの画面と、家族の内容を預かる所（server フォルダ）を Cloudflare に置くための設定
 {
   "$schema": "https://unpkg.com/wrangler/config-schema.json",
   "name": "uchinoko",
@@ -6,7 +6,10 @@
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
   "preview_urls": false,
-  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "build": { "command": "npm run web" },
+  "assets": { "directory": "./dist" },
+  "vars": { "HOME": "https://uchinoko.jj7bztgnvp.workers.dev" },
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }, { "name": "BELL", "class_name": "Bell" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Bell"] }],
   "observability": { "enabled": false }
 }

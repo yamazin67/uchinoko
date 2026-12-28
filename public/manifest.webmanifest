@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "うちの子ノート",
+  "short_name": "うちの子ノート",
+  "description": "だれが先か、送り迎え、予定、あしたの持ち物。毎日のことを、ひとつにまとめる家族のノートです。",
+  "lang": "ja",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffd22e",
+  "theme_color": "#ffd22e",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -8,7 +8,7 @@ export const canon = (v) => {
   if (v && typeof v === 'object') return '{' + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ':' + canon(v[k])).join() + '}';
   return JSON.stringify(v ?? null);
 };
-const LISTS = ['turns', 'events', 'media'];
+const LISTS = ['turns', 'events', 'media', 'posts'];
 
 export function flat(s, day) {
   const o = {};
@@ -105,7 +105,7 @@ export function build(doc) {
   const kids = rank('kids');
   const here = (id) => kids.some((k) => k.id === id);
   const s = {
-    kids, people: rank('people'), turns: l('turns'), media: l('media'),
+    kids, people: rank('people'), turns: l('turns'), media: l('media'), posts: l('posts'),
     events: l('events').map((e) => (e.kid === 'all' || here(e.kid) ? e : { ...e, kid: 'all' })),
     bag: l('bag').filter((b) => here(b.kid)).map((b) => ({ ...b, done: of('done', b.id).map((v) => v[1]).sort() })),
     sick: l('sick').filter((c) => here(c.kid)).map((c) => ({

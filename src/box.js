@@ -5,7 +5,7 @@ import { makeCode, toBytes, toText, wrap } from './sync';
 /* 家族で共有する内容に鍵をかけて、預け、受けとる。
    鍵（code）から、部屋の名前、合い言葉、暗号の鍵を別々に作る。預け先に送るのは部屋の名前と合い言葉だけなので、預け先では中身を開けない */
 export const ready = !!SERVER;
-const VER = 1;
+const VER = 2; // 1:試作8まで 2:家族へのお知らせの届け先（posts）が入る
 const hex = (t) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, t);
 let kept = {};
 async function keys(code) {

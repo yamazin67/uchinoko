@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Store, useStore } from './src/store';
-import { Btn, T, useC } from './src/ui';
-import { Face, Icon } from './src/faces';
+import { Btn, useC } from './src/ui';
+import { Icon } from './src/faces';
 import { Today } from './src/Today';
 import { Plan } from './src/Plan';
 import { AreaForm, Out } from './src/Out';
@@ -12,13 +12,15 @@ import { BellForm, Settings } from './src/Settings';
 import { BookForm, CallForm, DocForm, IllForm, LogForm, SayForm } from './src/Care';
 import { JoinForm, KeyForm, ShareForm, StopForm } from './src/Together';
 import { WatchForm } from './src/Watch';
-import { ready } from './src/box';
+import { HomeForm, Start } from './src/Start';
+import { hosted, wake } from './src/push';
 import { AiForm, BagForm, DutyForm, EventForm, Family, GetForm, RotaForm, TurnForm } from './src/forms';
 import { onOpen } from './src/notify';
 import { add, today } from './src/dates';
 
 const TABS = [['today', 'きょう', Today], ['plan', 'よてい', Plan], ['out', 'おでかけ', Out], ['set', 'せってい', Settings]];
-const FORMS = { ai: AiForm, area: AreaForm, family: Family, turn: TurnForm, bag: BagForm, event: EventForm, get: GetForm, rota: RotaForm, duty: DutyForm, bell: BellForm, call: CallForm, log: LogForm, ill: IllForm, say: SayForm, doc: DocForm, book: BookForm, share: ShareForm, key: KeyForm, join: JoinForm, stop: StopForm, watch: WatchForm };
+const FORMS = { ai: AiForm, area: AreaForm, family: Family, turn: TurnForm, bag: BagForm, event: EventForm, get: GetForm, rota: RotaForm, duty: DutyForm, bell: BellForm, call: CallForm, log: LogForm, ill: IllForm, say: SayForm, doc: DocForm, book: BookForm, share: ShareForm, key: KeyForm, join: JoinForm, stop: StopForm, watch: WatchForm, home: HomeForm };
+wake();
 
 // name は、見本で2台のスマホを並べるときだけ使う（保存する場所を分ける）
 export default function App({ name }) {
@@ -38,22 +40,19 @@ function Main() {
     setSpot((x) => ({ d, n: x.n + 1 }));
   }), []);
   const [form, setForm] = useState(null);
+  // ホーム画面に置いたアプリは、ひらいたままになりやすい。半日たっていたら、新しい画面を読みなおす
+  const idle = useRef(true);
+  useEffect(() => { idle.current = !form; }, [form]);
+  useEffect(() => {
+    if (!hosted) return undefined;
+    const t = Date.now();
+    const a = AppState.addEventListener('change', (x) => { if (x === 'active' && idle.current && navigator.onLine && Date.now() - t > 12 * 36e5) window.location.reload(); });
+    return () => a.remove();
+  }, []);
   if (!s) return <View style={[X.full, { backgroundColor: c.sun, alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={c.ink} /></View>;
   const Form = form && FORMS[form.k];
   const sheet = Form ? <Form {...form} key={JSON.stringify(form)} first={!s.kids.length} open={setForm} toTop={() => setSpot((x) => ({ n: x.n + 1 }))} onClose={() => setForm(null)} /> : null;
-  if (!s.kids.length)
-    return (
-      <ScrollView style={{ backgroundColor: c.sun }} contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 26, gap: 18 }}>
-        <StatusBar style={c.dark ? 'light' : 'dark'} />
-        <View style={{ flexDirection: 'row', gap: 14 }}><Face kid={{ id: 'k2', face: 'fire' }} size={124} /><Face kid={{ id: 'k1', face: 'rabbit' }} size={124} /></View>
-        <T k="h1" accessibilityRole="header" style={{ textAlign: 'center' }}>うちの子ノート</T>
-        <T style={{ textAlign: 'center', maxWidth: 340 }}>だれが先か、送り迎え、あしたの持ち物。{'\n'}毎日のことを、ひとつにまとめます。</T>
-        <Btn kind="main" title="なまえを入れて はじめる" onPress={() => setForm({ k: 'family' })} />
-        {ready ? <Btn title="家族の鍵を受けとって入る" onPress={() => setForm({ k: 'join' })} style={{ backgroundColor: c.card }} /> : null}
-        <Btn title={ready ? '控えからもどす' : '家族から受けとる'} onPress={() => setForm({ k: 'get' })} style={{ backgroundColor: c.card }} />
-        {sheet}
-      </ScrollView>
-    );
+  if (!s.kids.length) return <Start open={setForm} sheet={sheet} />;
   return (
     <View style={[X.full, { backgroundColor: c.bg }]}>
       <StatusBar style={c.dark ? 'light' : 'dark'} />
@@ -84,7 +83,7 @@ function Toast() {
     clearTimeout(t.current);
     if (msg) t.current = setTimeout(hush, msg.back ? 7000 : 3500);
     return () => clearTimeout(t.current);
-  }, [msg?.n]);
+  }, [msg, hush]);
   if (!msg) return null;
   return (
     <View accessibilityLiveRegion="polite" style={[X.toast, { bottom: 84 + pad.bottom, backgroundColor: c.dark ? '#fff4cf' : '#2b2205' }]}>

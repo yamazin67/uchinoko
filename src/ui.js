@@ -8,11 +8,19 @@ const LIGHT = { dark: false, sun: '#ffd22e', bg: '#ffffff', ink: '#2b2205', sub:
 const DARK = { dark: true, sun: '#5a4300', bg: '#1c1709', ink: '#fff4cf', sub: '#cdbd8a', card: '#43381a', soft: '#2d250f', line: '#4a3f1e', red: '#ff8a73', btn: '#ffd22e', btnInk: '#2b2205', field: '#1c1709' };
 export const useC = () => (useColorScheme() === 'dark' ? DARK : LIGHT);
 
+// 文字の大きさ
+const K = {
+  p: { fontSize: 16, lineHeight: 25 },
+  sub: { fontSize: 14, lineHeight: 21 },
+  h1: { fontSize: 32, lineHeight: 42, fontWeight: '900' },
+  h2: { fontSize: 23, lineHeight: 32, fontWeight: '900' },
+  h3: { fontSize: 17, lineHeight: 25, fontWeight: '800' },
+};
 // 文字を大きくする設定でも、ボタンが画面からはみ出さない範囲で大きくする
 const MAX = 1.5;
 export function T({ k = 'p', style, children, ...r }) {
   const c = useC();
-  return <Text maxFontSizeMultiplier={MAX} style={[S[k], { color: k === 'sub' ? c.sub : c.ink }, style]} {...r}>{children}</Text>;
+  return <Text maxFontSizeMultiplier={MAX} style={[K[k], { color: k === 'sub' ? c.sub : c.ink }, style]} {...r}>{children}</Text>;
 }
 
 // 置く場所の色によって、ボタンの色を変える（白い所では淡い黄色、黄色い所では白）
@@ -166,7 +174,7 @@ export function Sheet({ open, title, onClose, onSave, saveText = '保存する',
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <On.Provider value="bg">
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg }}>
-          <View style={[S.head, { borderBottomColor: c.line }]}>
+          <View style={[S.head, { borderBottomColor: c.line }, Platform.OS === 'web' && { paddingTop: 12 + pad.top }]}>
             <Btn small title={onSave ? 'やめる' : 'とじる'} onPress={onClose} />
             <T k="h3" style={{ flex: 1, textAlign: 'center' }} accessibilityRole="header">{title}</T>
             {onSave ? <Btn small kind="main" title={saveText} onPress={onSave} /> : <View style={{ width: 72 }} />}
@@ -182,11 +190,6 @@ export function Sheet({ open, title, onClose, onSave, saveText = '保存する',
 }
 
 export const S = StyleSheet.create({
-  p: { fontSize: 16, lineHeight: 25 },
-  sub: { fontSize: 14, lineHeight: 21 },
-  h1: { fontSize: 32, lineHeight: 42, fontWeight: '900' },
-  h2: { fontSize: 23, lineHeight: 32, fontWeight: '900' },
-  h3: { fontSize: 17, lineHeight: 25, fontWeight: '800' },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
   band: { paddingHorizontal: 18, paddingVertical: 24, gap: 14 },
   btn: { minHeight: 48, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },

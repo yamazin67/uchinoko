@@ -10,6 +10,8 @@ import { WatchBand } from './Watch';
 import { Duty, EventRow, SkyLine, hasDuty } from './parts';
 import { isWet, skyKinds, skyOn } from './sky';
 import { send } from './forms';
+import { HomeBand, loose } from './Start';
+import { hosted } from './push';
 import { W, add, dow, hol, jp } from './dates';
 
 export function Today({ open, go, wide, top, spot }) {
@@ -84,10 +86,10 @@ export function Today({ open, go, wide, top, spot }) {
       <Row><Btn kind="main" title="担当を決める" onPress={() => open({ k: 'rota' })} /></Row>
     </Band>
   ) : null;
-  const bell = !s.note.on ? (
+  const bell = !s.note.on && loose() ? <HomeBand key="bell" open={open} wide={wide} /> : !s.note.on ? (
     <Band tone={wide ? 'bg' : 'soft'} wide={wide} key="bell">
-      <T k="h2" accessibilityRole="header">前の日の夜に知らせる</T>
-      <T>あしたの予定、送り迎え、持ち物を、前の日の夜と当日の朝にお知らせします。</T>
+      <T k="h2" accessibilityRole="header">{hosted && s.share ? 'お知らせを受けとる' : '前の日の夜に知らせる'}</T>
+      <T>{hosted && s.share ? '家族からのお願いや急な熱が、すぐに届きます。' : ''}あしたの予定、送り迎え、持ち物を、前の日の夜と当日の朝にお知らせします。</T>
       <Row><Btn kind="main" title="お知らせを使う" onPress={() => open({ k: 'bell' })} /></Row>
     </Band>
   ) : null;
