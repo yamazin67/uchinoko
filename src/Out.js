@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, StyleSheet, View } from 'react-native';
 import { Band, Btn, Chips, Field, Input, Row, Sheet, T, useC } from './ui';
 import { SkyIcon } from './faces';
+import { hosted } from './push';
 import { useStore } from './store';
 import { eventsOn } from './model';
 import { SkyLine } from './parts';
@@ -180,10 +181,10 @@ export function AreaForm({ onClose }) {
   const same = new Set(l.map((x) => x[1])).size < l.length || !!list;
   return (
     <Sheet open title="地域" onClose={onClose} onSave={save} saveText="決める">
-      <View style={{ gap: 10 }}>
+      {hosted ? null : <View style={{ gap: 10 }}>
         <Row><Btn kind="main" title={busy ? '調べています…' : '今いる場所で決める'} disabled={busy} onPress={here} /></Row>
         {no ? <><T style={{ fontWeight: '700' }}>位置情報が許可されていません。下に名前を入れるか、設定で許可してください。</T><Row><Btn title="設定をひらく" onPress={() => Linking.openSettings()} /></Row></> : null}
-      </View>
+      </View>}
       <Field label="名前でさがす" note="例：よこはま、長野市" error={err}>
         <Input value={q} onChangeText={search} placeholder="市区町村の名前" autoCorrect={false} accessibilityLabel="市区町村の名前" maxLength={30} />
       </Field>
@@ -193,7 +194,7 @@ export function AreaForm({ onClose }) {
           <Chips value={follow ? 1 : 0} onChange={(v) => setFollow(!!v)} items={[[0, '同じ地域のまま'], [1, '今いる場所に合わせる']]} />
         </Field>
       )}
-      <T k="sub">位置情報は、市区町村を調べるときだけ使います。保存するのは、市区町村の名前だけです。</T>
+      {hosted ? null : <T k="sub">位置情報は、市区町村を調べるときだけ使います。保存するのは、市区町村の名前だけです。</T>}
     </Sheet>
   );
 }
