@@ -5,6 +5,8 @@ export const endOf = (m, now) => m.end || (now > m.at + ((m.min || LONG) + 30) *
 export const used = (m, now) => Math.max(0, Math.round(((endOf(m, now) || now) - m.at) / 6e4));
 export const dayMin = (s, kid, d, now) => s.media.filter((m) => m.d === d && m.kids.includes(kid)).reduce((n, m) => n + used(m, now), 0);
 export const onAir = (s, now) => s.media.filter((m) => !endOf(m, now));
+// 「タブレット」などの順番。決めてあれば、きょうがだれの番か分かる
+export const tvTurn = (s) => (s.kids.length > 1 ? s.turns.find((t) => /タブレット|テレビ|ipad|アイパッド|youtube|ゲーム/i.test(t.name)) : null) || null;
 export const span = (n) => (n >= 60 ? Math.floor(n / 60) + '時間' + (n % 60 ? (n % 60) + '分' : '') : n + '分');
 export const tidyTv = (l, ok) =>
   (Array.isArray(l) ? l : []).filter((m) => m && m.id && Array.isArray(m.kids) && ok(m.d) && +m.at > 0)

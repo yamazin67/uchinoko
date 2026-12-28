@@ -76,10 +76,10 @@ export function Family({ onClose, first }) {
 }
 
 /* 順番を決めること */
-export function TurnForm({ id, onClose }) {
+export function TurnForm({ id, preset, onClose }) {
   const { s, set, day } = useStore();
   const t = s.turns.find((x) => x.id === id);
-  const [name, setName] = useState(t?.name || '');
+  const [name, setName] = useState(t?.name || preset || '');
   const [first, setFirst] = useState(s.kids[0].id);
   const [err, setErr] = useState('');
   const save = () => {

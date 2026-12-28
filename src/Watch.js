@@ -5,8 +5,8 @@ import { COL } from './faces';
 import { useStore } from './store';
 import { kidItems } from './forms';
 import { allow } from './notify';
-import { dayMin, endOf, onAir, span } from './tv';
-import { uid } from './model';
+import { dayMin, endOf, onAir, span, tvTurn } from './tv';
+import { turnOrder, uid } from './model';
 import { W, add, dow, md } from './dates';
 
 const useNow = (on) => {
@@ -29,6 +29,7 @@ export function WatchBand({ open, wide, live }) {
   const now = useNow(run.length > 0);
   if (live !== run.length > 0) return null;
   const sum = s.kids.map((k) => [k, dayMin(s, k.id, day, now)]);
+  const turn = tvTurn(s);
   const over = s.mlim ? sum.filter((x) => x[1] > s.mlim) : [];
   const end = (m) => set((d) => { const x = d.media.find((y) => y.id === m.id); x.end = Date.now(); }, names(s, m) + 'の時間をおわりました', true);
   const more = (m) => set((d) => { const x = d.media.find((y) => y.id === m.id); x.min = Math.max(x.min, Math.ceil((Date.now() - x.at) / 6e4)) + 10; if (!d.here.includes(m.id)) d.here.push(m.id); }, 'あと10分のばしました', true);
@@ -45,9 +46,10 @@ export function WatchBand({ open, wide, live }) {
           </View>
         );
       })}
+      {turn && !live ? <T style={{ fontWeight: '700' }}>{turn.name}は、きょうは{turnOrder(turn, s.kids, day)[0].name}、あしたは{turnOrder(turn, s.kids, add(day, 1))[0].name}の番です。</T> : null}
       {sum.some((x) => x[1]) || s.mlim ? <T k={live ? 'sub' : 'p'}>{'きょう　' + sum.map(([k, n]) => k.name + ' ' + span(n)).join('、') + (s.mlim ? '（1日 ' + span(s.mlim) + 'まで）' : '')}</T> : <T>時間を決めてはじめると、5分前とおしまいの時間にお知らせします。</T>}
       {over.length ? <T style={{ color: c.red, fontWeight: '700' }}>{over.map(([k]) => k.name).join('・')}は、1日のめやすをこえました。</T> : null}
-      {live ? null : <Row><Btn title="はかる" label="テレビ・タブレットの時間をはかる" onPress={() => open({ k: 'watch' })} /></Row>}
+      {live ? null : <Row><Btn title="はかる" label="テレビ・タブレットの時間をはかる" onPress={() => open({ k: 'watch' })} />{s.kids.length > 1 && !turn ? <Btn title="だれの番か決める" onPress={() => open({ k: 'turn', preset: 'タブレット' })} /> : null}</Row>}
     </Band>
   );
 }
@@ -55,7 +57,9 @@ export function WatchBand({ open, wide, live }) {
 export function WatchForm({ onClose, past, toTop }) {
   const { s, set, day } = useStore();
   const c = useC();
-  const [kids, setKids] = useState(s.kids.map((k) => k.id));
+  const turn = tvTurn(s);
+  // 番を決めてあるときは、きょうの番の子から
+  const [kids, setKids] = useState(turn ? [turnOrder(turn, s.kids, day)[0].id] : s.kids.map((k) => k.id));
   const [min, setMin] = useState(30);
   const [done, setDone] = useState(0);
   const [lim, setLim] = useState(s.mlim);
